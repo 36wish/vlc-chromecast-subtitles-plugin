@@ -4,7 +4,7 @@
 # it, leaves VLC as it was after uninstalling, and refuses a VLC it can't work with.
 # Needs prepare.sh and package.sh to have run. Look at the installer's windows by hand too.
 T=$(cd "$(dirname "$0")" && pwd); cd "$T/work" && [ -d "vlc/$1" ] || { echo "run tests/prepare.sh $1 first"; exit 1; }
-SETUP=$T/../out/vlc-chromecast-subtitles-plugin-setup.exe; DLL=plugins/stream_out/libcast_subtitles_plugin.dll; failed=0
+SETUP=$T/../out/release/vlc-chromecast-subtitles-plugin-setup.exe; DLL=plugins/stream_out/libcast_subtitles_plugin.dll; failed=0
 KEY='HKLM\Software\Microsoft\Windows\CurrentVersion\Uninstall\VLC-ChromecastSubtitlesPlugin'
 
 w() { env -i PATH=/usr/bin:/bin HOME="$HOME" WINEARCH=$arch WINEPREFIX="$PWD/wine-$arch" WINEDEBUG=-all WINEDLLOVERRIDES=mscoree,mshtml= wine "$@" 2>/dev/null; }

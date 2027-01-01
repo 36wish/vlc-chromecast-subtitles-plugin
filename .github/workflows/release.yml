@@ -68,26 +68,21 @@ jobs:
       - name: Prepare
         timeout-minutes: 6
         run: |
-          df -h .; ./deps.sh windows; . ./versions.sh
-          tests/prepare.sh 3.0.8 $VLC_VERSION; df -h .; du -sh tests/work/*
-      - name: Test
-        timeout-minutes: 6
-        run: |
-          . ./versions.sh
-          (while sleep 15; do echo "--- $(df --output=avail -m . | tail -1) MB free, $(du -sm tests/work/out | cut -f1) MB out, $(uptime)"; done) &
-          ulimit -f 400000
-          ONLY='srt|ass |pgs' timeout 300 tests/run.sh all $VLC_VERSION
+          ./deps.sh windows; . ./versions.sh
+          tests/prepare.sh 3.0.8 3.0.12 3.0.18 $VLC_VERSION; df -h .
       - name: Installer
         if: always()
-        timeout-minutes: 5
+        timeout-minutes: 4
         run: |
-          . ./versions.sh; ./package.sh windows; rm -r tests/work/wine[123]
-          (while sleep 15; do echo "--- $(df --output=avail -m . | tail -1) MB free, $(uptime)"; ps -eo pid,etimes,pcpu,args --sort=-pcpu | grep -v ']$' | cut -c1-120 | head -6; done) &
-          timeout 240 bash -x tests/installer.sh $VLC_VERSION
-      - name: State
+          . ./versions.sh; ./package.sh windows; tests/installer.sh $VLC_VERSION; rm -r tests/work/wine-*; df -h .
+      - name: Old versions
         if: always()
-        timeout-minutes: 2
+        timeout-minutes: 5
+        run: timeout 280 tests/run.sh quick 3.0.8 3.0.12 3.0.18
+      - name: Test
+        if: always()
+        timeout-minutes: 15
         run: |
-          df -h .; sudo du -xm --max-depth=3 / 2>/dev/null | sort -n | tail -15; ls -laS tests/work/out/*/ | sort -k5 -n | tail -5
-          ps -eo pid,etimes,pcpu,args --sort=-pcpu | cut -c1-140 | head -12
-          for f in tests/work/out/*/vlc; do echo "== $f"; head -c 1500 $f; echo; tail -c 1500 $f; done | head -200
+          . ./versions.sh
+          (while sleep 30; do echo "--- $(df --output=avail -m . | tail -1) MB free, $(uptime)"; ps -eo pid,etimes,pcpu,args --sort=-pcpu | grep -v ']$' | cut -c1-120 | sed -n 2,5p; done) &
+          timeout 870 tests/run.sh all $VLC_VERSION
