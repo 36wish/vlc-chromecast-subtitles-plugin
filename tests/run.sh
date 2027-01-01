@@ -1,11 +1,13 @@
 #!/bin/bash
 # run.sh all|quick WHICH_VLC...: casts test videos from real VLC files to a stand-in
 # Chromecast, and checks every picture that arrives. "quick" does one cast for each VLC,
-# "all" does every test. Three run at the same time. Logs: tests/work/out.
+# "all" does every test. Logs: tests/work/out.
 # WHICH_VLC:  a version number: VideoLAN's Windows files, 32-bit and 64-bit, in Wine (see prepare.sh)
 #             native: the VLC that is installed on this Linux computer or Mac (see native.sh)
 #             app: the VLC program itself, only for "quick". VLC_COMMAND is what starts it, for
 #             example "flatpak run org.videolan.VLC".
+# PARALLEL: how many run at the same time, 3 at most. The tests play faster than real time, so too
+# many for the computer make subtitles come late. Without it, that depends on the processor cores.
 # ONLY=seek run.sh ... does just the tests whose names start with that.
 # Checking needs ffmpeg and numpy. Without them, CHECK=later run.sh ... only casts, and
 # "run.sh check" in a copy of tests/work on another computer does the rest.
@@ -78,8 +80,9 @@ else
         if [ $v = native ] || [ $v = app ]; then archs=${NAME:-$(uname -m)}; else [ -f wine3/ready ] || { echo "run tests/prepare.sh $v first"; exit 1; }; archs="x64 x86"; fi
         for a in $archs; do while read -r line; do list+=("$line"); done < <(tests $a $v | grep -E "^${ONLY:-}"); done
     done
-    for slot in 1 2 3; do
-        for ((i = slot - 1; i < ${#list[@]}; i += 3)); do test_one $slot $((9100 + slot * 10)) ${list[i]}; done &
+    n=${PARALLEL:-$(($(getconf _NPROCESSORS_ONLN) * 3 / 4))}; n=$((n < 1 ? 1 : n > 3 ? 3 : n))
+    for slot in $(seq $n); do
+        for ((i = slot - 1; i < ${#list[@]}; i += n)); do test_one $slot $((9100 + slot * 10)) ${list[i]}; done &
     done | tee out.txt
     wait
     [ "$CHECK" = later ] && exit
