@@ -6,6 +6,7 @@
 #             native: the VLC that is installed on this Linux computer or Mac (see native.sh)
 #             app: the VLC program itself, only for "quick". VLC_COMMAND is what starts it, for
 #             example "flatpak run org.videolan.VLC".
+# ONLY=seek run.sh ... does just the tests whose names start with that.
 # Checking needs ffmpeg and numpy. Without them, CHECK=later run.sh ... only casts, and
 # "run.sh check" in a copy of tests/work on another computer does the rest.
 T=$(cd "$(dirname "$0")" && pwd); cd "$T/work" || { echo "run tests/prepare.sh or tests/native.sh first"; exit 1; }
@@ -57,6 +58,9 @@ tests() { # ARCH VERSION: one test a line
     echo "nosub $1 $2 srt.mkv 0 3 0 --sub-track=0 5 nosub"
     echo "add $1 $2 base.mkv 1 3 0 --no-sub-autodetect-file 5 add $T/work/media/s.srt"
     echo "pause $1 $2 srt.mkv 1 4 0 --sub-track=0 4 pause 6 play"
+    for t in 3.4 3.7 4.3 4.6; do echo "pause$t $1 $2 srt.mkv 1 3 0 --sub-track=0 $t pause 5.5 play"; done
+    echo "pausepgs $1 $2 pgs.mkv 1 3 0 --sub-track=0 3.5 pause 5 play"
+    echo "pauseass $1 $2 ass.mkv 1 3 0 --sub-track=0 3.7 pause 5 play"
     echo "later $1 $2 srt.mkv 1 3 0 --sub-track=0 0 local 4 cast"
     echo "again $1 $2 srt.mkv 1 3 0 --sub-track=0 4 uncast 6 cast"
 }
@@ -67,7 +71,7 @@ else
     list=()
     for v in "$@"; do
         if [ $v = native ] || [ $v = app ]; then archs=${NAME:-$(uname -m)}; else [ -f wine3/ready ] || { echo "run tests/prepare.sh $v first"; exit 1; }; archs="x64 x86"; fi
-        for a in $archs; do while read -r line; do list+=("$line"); done < <(tests $a $v); done
+        for a in $archs; do while read -r line; do list+=("$line"); done < <(tests $a $v | grep -E "^${ONLY:-}"); done
     done
     for slot in 1 2 3; do
         for ((i = slot - 1; i < ${#list[@]}; i += 3)); do cast $slot $((9100 + slot * 10)) ${list[i]}; done &

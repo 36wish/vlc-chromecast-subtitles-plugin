@@ -66,7 +66,7 @@ linux_folder() { # the "plugins" folder of a VLC from the distribution
 }
 
 linux_flatpak() { # the Flatpak can't be changed, so VLC gets one more folder to look in
-    local to=$HOME/.var/app/$APP/data/chromecast-subtitles-plugin set=$HOME/.local/share/flatpak/overrides/$APP version old
+    local to=$HOME/.var/app/$APP/data/chromecast-subtitles-plugin set=$HOME/.local/share/flatpak/overrides/$APP version old name
     if [ -n "$REMOVE" ]; then
         if [ -d "$to" ]; then
             rm -rf "$to"
@@ -91,6 +91,40 @@ linux_flatpak() { # the Flatpak can't be changed, so VLC gets one more folder to
         && say "The plugin was added." && DID=1
 }
 
+linux_snap() { # the Snap can't be changed either, and sets the folder itself, so VLC gets another start command
+    local to=$HOME/snap/vlc/common/chromecast-subtitles-plugin version name
+    local start=$HOME/.local/share/vlc-chromecast-subtitles-plugin/vlc desktop=$HOME/.local/share/applications/vlc_vlc.desktop
+    if [ -n "$REMOVE" ]; then
+        if [ -d "$to" ] || [ -e "$start" ]; then
+            rm -rf "$to" "${start%/*}"
+            grep -qsF "$start" "$desktop" && rm -f "$desktop"
+            say "The plugin was removed from the Snap VLC."; DID=1
+        fi
+        return
+    fi
+    say "VLC is installed as a Snap."
+    version=$(sed -n "s/^version: *'\{0,1\}\([^']*\).*/\1/p" /snap/vlc/current/meta/snap.yaml | head -1)
+    works_with "${version:-unknown}" || return
+    case $(uname -m) in
+    x86_64) name=linux-x86_64;;
+    aarch64) name=linux-arm64;;
+    *) say "This VLC is not for 64-bit Intel, AMD or ARM computers. The plugin only works with VLC for those."; return;;
+    esac
+    if [ -e "$desktop" ] && ! grep -qF "$start" "$desktop"; then
+        say "VLC already has its own menu entry in $desktop. Nothing was changed."; return
+    fi
+    mkdir -p "$to" "${start%/*}" "${desktop%/*}" && install -m 644 "$HERE/$name/$FILE" "$to/$FILE" || return
+    cat > "$start" <<'X'
+#!/bin/sh
+# Starts the Snap VLC with the Chromecast subtitles plugin
+exec snap run --shell vlc -c 'VLC_PLUGIN_PATH=$SNAP_USER_COMMON/chromecast-subtitles-plugin exec "$SNAP/usr/bin/vlc-snap-wrapper.sh" "$@"' vlc "$@"
+X
+    chmod 755 "$start"
+    sed "s|/snap/bin/vlc|$start|" /var/lib/snapd/desktop/applications/vlc_vlc.desktop > "$desktop" \
+        && say "The plugin was added. It works when you start VLC from the menu or by opening a video." \
+        && say "In a terminal, start VLC with $start" && DID=1
+}
+
 linux() {
     local f seen=' ' real found=
     if [ -n "$FOLDER" ]; then
@@ -102,7 +136,8 @@ linux() {
         real=$(readlink -f "$f"); case $seen in *" $real "*) continue;; esac
         seen="$seen$real "; found=1; linux_folder "$real"
     done
-    if command -v flatpak >/dev/null && flatpak info "$APP" >/dev/null 2>&1; then found=1; linux_flatpak; fi
+    if [ -n "$REMOVE" ] || { command -v flatpak >/dev/null && flatpak info "$APP" >/dev/null 2>&1; }; then found=1; linux_flatpak; fi
+    if [ -e /snap/vlc/current/meta/snap.yaml ] || [ -n "$REMOVE" ]; then found=1; linux_snap; fi
     if [ -z "$found$REMOVE" ]; then say "VLC was not found on this computer. Install VLC 3.0 first."; fi
 }
 

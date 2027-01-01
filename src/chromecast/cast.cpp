@@ -49,6 +49,8 @@
 #define SPU_LOOKAHEAD VLC_TICK_FROM_SEC(1)
 /* How long a subtitle that has no duration is kept for a new sout chain */
 #define SPU_HISTORY_NO_LENGTH VLC_TICK_FROM_SEC(30)
+/* How exactly the length of a pause is known */
+#define SPU_PAUSE_MARGIN (CLOCK_FREQ / 10)
 #define SPU_HISTORY_MAX_COUNT 256
 #define SPU_HISTORY_MAX_SIZE (16 * 1024 * 1024)
 
@@ -119,6 +121,8 @@ struct sout_stream_sys_t
         , spu_overlay( false )
         , spu_attached( NULL )
         , last_video_ts( VLC_TICK_INVALID )
+        , video_interval( 0 )
+        , resume_count( 0 )
         , video_started( false )
         , has_demux_filter( false )
     {
@@ -148,9 +152,11 @@ struct sout_stream_sys_t
     void sendSpu( sout_stream_t *, sout_stream_id_sys_t *, block_t * );
     void attachSpu( sout_stream_t * );
     void detachSpu();
-    int sendDelayed( sout_stream_id_sys_t *, block_t * );
-    int forward( sout_stream_id_sys_t *, block_t * );
-    void drainDelayed();
+    int sendDelayed( sout_stream_t *, sout_stream_id_sys_t *, block_t * );
+    int forward( sout_stream_t *, sout_stream_id_sys_t *, block_t * );
+    void drainDelayed( sout_stream_t * );
+    void onResume( vlc_tick_t );
+    void shiftSpu( sout_stream_t *, vlc_tick_t );
     httpd_host_t      *httpd_host;
     sout_access_out_sys_t access_out_live;
 
@@ -190,6 +196,10 @@ struct sout_stream_sys_t
     bool                               spu_overlay; /* p_out can blend */
     sout_stream_id_sys_t              *spu_attached;
     vlc_tick_t                         last_video_ts;
+    vlc_tick_t                         video_interval;
+    /* Pauses that the video didn't get to yet, see shiftSpu() */
+    std::vector<vlc_tick_t>            pauses;
+    unsigned int                       resume_count;
     bool                               video_started;
     bool                               has_demux_filter;
 
@@ -909,7 +919,7 @@ static void Del(sout_stream_t *p_stream, sout_stream_id_sys_t *id)
     {
         block_t *p_block;
         while ( ( p_block = id->popBlock() ) != NULL )
-            if ( p_sys->forward( id, p_block ) != VLC_SUCCESS )
+            if ( p_sys->forward( p_stream, id, p_block ) != VLC_SUCCESS )
                 break;
     }
     DelInternal(p_stream, id, true);
@@ -1002,6 +1012,7 @@ void sout_stream_sys_t::stopSoutChain(sout_stream_t *p_stream)
     spu_overlay = false;
     video_started = false;
     last_video_ts = VLC_TICK_INVALID;
+    pauses.clear();
     for ( size_t i = 0; i < streams.size(); i++ )
         streams[i]->spu_failed = false;
 }
@@ -1176,10 +1187,58 @@ void sout_stream_sys_t::sendSpu( sout_stream_t *p_stream,
         if ( p_dup != NULL )
             sout_StreamIdSend( p_out, id->p_sub_id, p_dup );
     }
+    /* not used for subtitles: tells shiftSpu() after how many pauses it was sent */
+    p_buffer->i_nb_samples = resume_count;
     id->pushBlock( p_buffer );
 }
 
-int sout_stream_sys_t::forward( sout_stream_id_sys_t *id, block_t *p_block )
+void sout_stream_sys_t::onResume( vlc_tick_t i_length )
+{
+    /* Shorter ones don't make a difference that can be seen */
+    if ( i_length < 2 * SPU_PAUSE_MARGIN )
+        return;
+    pauses.push_back( i_length );
+    resume_count++;
+}
+
+/* VLC adds the length of a pause to the time of everything it sends after it.
+ * Subtitles are sent before the pictures they belong to, so the ones around that
+ * point have the time without the pause, and their pictures have the time with
+ * it: the subtitle would be missing. Called when the video gets to that point,
+ * to move the subtitles that were sent before it. */
+void sout_stream_sys_t::shiftSpu( sout_stream_t *p_stream,
+                                  vlc_tick_t i_length )
+{
+    const unsigned int i_resume = resume_count - pauses.size() + 1;
+    pauses.erase( pauses.begin() );
+
+    for ( size_t i = 0; i < streams.size(); i++ )
+    {
+        if ( streams[i]->fmt.i_cat != SPU_ES )
+            continue;
+        bool b_moved = false;
+        for ( block_t *p = streams[i]->p_blocks; p != NULL; p = p->p_next )
+        {
+            if ( p->i_nb_samples >= i_resume ) /* sent after the pause */
+                continue;
+            p->i_nb_samples = i_resume;
+            if ( p->i_pts > VLC_TICK_INVALID )
+                p->i_pts += i_length;
+            if ( p->i_dts > VLC_TICK_INVALID )
+                p->i_dts += i_length;
+            b_moved = true;
+        }
+        /* Start again with a new decoder, since the old one has the old times */
+        if ( b_moved && spu_attached == streams[i] )
+        {
+            detachSpu();
+            attachSpu( p_stream );
+        }
+    }
+}
+
+int sout_stream_sys_t::forward( sout_stream_t *p_stream,
+                                sout_stream_id_sys_t *id, block_t *p_block )
 {
     if ( id->fmt.i_cat == VIDEO_ES )
     {
@@ -1197,7 +1256,14 @@ int sout_stream_sys_t::forward( sout_stream_id_sys_t *id, block_t *p_block )
 
         const vlc_tick_t i_ts = sout_stream_id_sys_t::getTs( p_block );
         if ( i_ts > VLC_TICK_INVALID )
+        {
+            if ( last_video_ts > VLC_TICK_INVALID && !pauses.empty()
+              && i_ts - last_video_ts > pauses.front() - SPU_PAUSE_MARGIN )
+                shiftSpu( p_stream, i_ts - last_video_ts - video_interval );
+            else if ( last_video_ts > VLC_TICK_INVALID )
+                video_interval = i_ts - last_video_ts;
             last_video_ts = i_ts;
+        }
     }
     return sout_StreamIdSend( p_out, id->p_sub_id, p_block );
 }
@@ -1205,7 +1271,8 @@ int sout_stream_sys_t::forward( sout_stream_id_sys_t *id, block_t *p_block )
 /* Send a block to the sout chain. When subtitles are blended, audio and video
  * are sent late: each stream has its own thread, and subtitles are often stored
  * a bit after the pictures they have to be drawn on. */
-int sout_stream_sys_t::sendDelayed( sout_stream_id_sys_t *id, block_t *p_buffer )
+int sout_stream_sys_t::sendDelayed( sout_stream_t *p_stream,
+                                    sout_stream_id_sys_t *id, block_t *p_buffer )
 {
     const vlc_tick_t i_ts = sout_stream_id_sys_t::getTs( p_buffer );
     const bool b_delay = spu_overlay && hasSpu() && i_ts > VLC_TICK_INVALID;
@@ -1218,7 +1285,7 @@ int sout_stream_sys_t::sendDelayed( sout_stream_id_sys_t *id, block_t *p_buffer 
         if ( b_delay && i_first > VLC_TICK_INVALID
           && i_ts >= i_first && i_ts - i_first < SPU_LOOKAHEAD )
             break;
-        int ret = forward( id, id->popBlock() );
+        int ret = forward( p_stream, id, id->popBlock() );
         if ( ret != VLC_SUCCESS )
             return ret;
     }
@@ -1226,7 +1293,7 @@ int sout_stream_sys_t::sendDelayed( sout_stream_id_sys_t *id, block_t *p_buffer 
 }
 
 /* Send all what was held back, in order */
-void sout_stream_sys_t::drainDelayed()
+void sout_stream_sys_t::drainDelayed( sout_stream_t *p_stream )
 {
     while ( p_out != NULL )
     {
@@ -1243,7 +1310,7 @@ void sout_stream_sys_t::drainDelayed()
         }
         if ( first == NULL )
             break;
-        if ( forward( first, first->popBlock() ) != VLC_SUCCESS )
+        if ( forward( p_stream, first, first->popBlock() ) != VLC_SUCCESS )
             first->clearBlocks();
     }
 }
@@ -1712,7 +1779,7 @@ static int Send(sout_stream_t *p_stream, sout_stream_id_sys_t *id,
         return VLC_EGENERIC;
     }
 
-    int ret = p_sys->sendDelayed(id, p_buffer);
+    int ret = p_sys->sendDelayed(p_stream, id, p_buffer);
     if (ret != VLC_SUCCESS)
         DelInternal(p_stream, id, false);
 
@@ -1779,7 +1846,7 @@ static void on_input_event_cb(void *data, enum cc_input_event event, union cc_in
             p_sys->cc_eof = arg.eof;
             if( p_sys->cc_eof )
             {
-                p_sys->drainDelayed();
+                p_sys->drainDelayed( p_stream );
                 p_sys->stopSoutChain( p_stream );
             }
             else
@@ -1796,6 +1863,9 @@ static void on_input_event_cb(void *data, enum cc_input_event event, union cc_in
                 p_sys->out_force_reload = p_sys->es_changed = true;
             }
             break;
+        case CC_INPUT_EVENT_RESUME:
+            p_sys->onResume( arg.pause_length );
+            break;
         case CC_INPUT_EVENT_SPU:
             /* Used by the transcode module to get the embedded fonts */
             var_SetAddress( p_stream->p_sout, "sout-spu-input", arg.spu.p_input );
@@ -1806,6 +1876,17 @@ static void on_input_event_cb(void *data, enum cc_input_event event, union cc_in
             p_sys->es_changed = true;
             break;
     }
+}
+
+/* The ASS decoder of some VLC versions (3.0.16) looks for a parent with this
+ * variable, and crashes when it closes if there is none. VLC itself has one in
+ * its playlist, programs that use libvlc don't. */
+static void CreateScaleVariable(vlc_object_t *p_obj)
+{
+    for( vlc_object_t *p = p_obj; p != NULL; p = p->obj.parent )
+        if( var_Type( p, "sub-text-scale" ) != 0 )
+            return;
+    var_Create( p_obj, "sub-text-scale", VLC_VAR_INTEGER | VLC_VAR_DOINHERIT );
 }
 
 /*****************************************************************************
@@ -1891,6 +1972,7 @@ static int Open(vlc_object_t *p_this)
     }
 
     var_Create( p_stream->p_sout, "sout-spu-input", VLC_VAR_ADDRESS );
+    CreateScaleVariable( VLC_OBJECT(p_stream->p_sout) );
     p_intf->setOnInputEventCb(on_input_event_cb, p_stream);
 
     /* prevent sout-mux-caching since chromecast-proxy is already doing it */

@@ -45,6 +45,7 @@ struct demux_cc
         :p_demux(demux)
         ,p_renderer(renderer)
         ,m_enabled( true )
+        ,m_pause_date( VLC_TICK_INVALID )
     {
         init();
     }
@@ -231,6 +232,16 @@ struct demux_cc
 
     void setPauseState(bool paused)
     {
+        if( paused )
+            m_pause_date = mdate();
+        else if( m_pause_date != VLC_TICK_INVALID )
+        {
+            cc_input_arg arg;
+            arg.pause_length = mdate() - m_pause_date;
+            m_pause_date = VLC_TICK_INVALID;
+            p_renderer->pf_send_input_event( p_renderer->p_opaque,
+                                             CC_INPUT_EVENT_RESUME, arg );
+        }
         p_renderer->pf_set_pause_state( p_renderer->p_opaque, paused );
     }
 
@@ -545,6 +556,7 @@ protected:
     bool          m_demux_eof;
     double        m_start_pos;
     double        m_last_pos;
+    vlc_tick_t    m_pause_date;
     vlc_tick_t    m_start_time;
     vlc_tick_t    m_last_time;
     int64_t       m_spu_es;
