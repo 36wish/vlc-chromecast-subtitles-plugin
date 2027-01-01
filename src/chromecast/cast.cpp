@@ -99,7 +99,6 @@ struct sout_stream_sys_t
         : httpd_host(httpd_host)
         , access_out_live(httpd_host, intf)
         , p_out(NULL)
-        , spu_waiting( 0 )
         , p_intf(intf)
         , b_supports_video(has_video)
         , i_port(port)
@@ -123,18 +122,17 @@ struct sout_stream_sys_t
         , spu_attached( NULL )
         , last_video_ts( VLC_TICK_INVALID )
         , video_interval( 0 )
+        , let_pass_ts( VLC_TICK_INVALID )
         , resume_count( 0 )
         , video_started( false )
         , has_demux_filter( false )
     {
         assert(p_intf != NULL);
         vlc_mutex_init(&lock);
-        vlc_cond_init(&spu_sent);
     }
 
     ~sout_stream_sys_t()
     {
-        vlc_cond_destroy(&spu_sent);
         vlc_mutex_destroy(&lock);
     }
 
@@ -158,6 +156,7 @@ struct sout_stream_sys_t
     int sendDelayed( sout_stream_t *, sout_stream_id_sys_t *, block_t * );
     int forward( sout_stream_t *, sout_stream_id_sys_t *, block_t * );
     void drainDelayed( sout_stream_t * );
+    void letSpuPass( sout_stream_t *, const block_t * );
     void onResume( vlc_tick_t );
     void shiftSpu( sout_stream_t *, vlc_tick_t, vlc_tick_t );
     httpd_host_t      *httpd_host;
@@ -167,8 +166,6 @@ struct sout_stream_sys_t
     std::string        mime;
 
     vlc_mutex_t        lock; /* for input events cb */
-    std::atomic<unsigned> spu_waiting; /* subtitles waiting for the lock */
-    vlc_cond_t         spu_sent;
 
     intf_sys_t * const p_intf;
     const bool b_supports_video;
@@ -202,6 +199,7 @@ struct sout_stream_sys_t
     sout_stream_id_sys_t              *spu_attached;
     vlc_tick_t                         last_video_ts;
     vlc_tick_t                         video_interval;
+    vlc_tick_t                         let_pass_ts;
     /* Pauses that the video didn't get to yet, see shiftSpu() */
     std::vector<vlc_tick_t>            pauses;
     unsigned int                       resume_count;
@@ -1770,27 +1768,42 @@ bool sout_stream_sys_t::isFlushing( sout_stream_t *p_stream )
     return false;
 }
 
+/* VLC has one lock for all the tracks it sends here. Converting the video on a
+ * slow computer keeps it nearly all the time, because the thread that just gave
+ * it back gets it again first. Then a subtitle can wait until its pictures are
+ * gone. So give the lock away for a moment, a few times per second of video. */
+void sout_stream_sys_t::letSpuPass( sout_stream_t *p_stream,
+                                    const block_t *p_block )
+{
+    const vlc_tick_t i_ts = sout_stream_id_sys_t::getTs( p_block );
+    vlc_mutex_lock( &lock );
+    const bool b_spu = spu_overlay && hasSpu();
+    vlc_mutex_unlock( &lock );
+
+    if ( !b_spu || i_ts <= VLC_TICK_INVALID
+      || ( i_ts >= let_pass_ts && i_ts - let_pass_ts < SPU_LOOKAHEAD / 4 ) )
+        return;
+    let_pass_ts = i_ts;
+    vlc_mutex_unlock( &p_stream->p_sout->lock );
+    msleep( CLOCK_FREQ / 1000 );
+    vlc_mutex_lock( &p_stream->p_sout->lock );
+}
+
 static int Send(sout_stream_t *p_stream, sout_stream_id_sys_t *id,
                 block_t *p_buffer)
 {
     sout_stream_sys_t *p_sys = p_stream->p_sys;
 
-    /* On a slow computer, the video thread has the lock nearly all the time,
-     * and a subtitle could wait for it until its pictures are gone. So audio
-     * and video let a waiting subtitle go first. */
-    if( id->fmt.i_cat == SPU_ES )
-    {
-        p_sys->spu_waiting++;
-        vlc_mutex_locker locker(&p_sys->lock);
-        p_sys->sendSpu( p_stream, id, p_buffer );
-        p_sys->spu_waiting--;
-        vlc_cond_broadcast( &p_sys->spu_sent );
-        return VLC_SUCCESS;
-    }
+    if( id->fmt.i_cat == VIDEO_ES )
+        p_sys->letSpuPass( p_stream, p_buffer );
 
     vlc_mutex_locker locker(&p_sys->lock);
-    while( p_sys->spu_waiting > 0 )
-        vlc_cond_wait( &p_sys->spu_sent, &p_sys->lock );
+
+    if( id->fmt.i_cat == SPU_ES )
+    {
+        p_sys->sendSpu( p_stream, id, p_buffer );
+        return VLC_SUCCESS;
+    }
 
     if( p_sys->isFlushing( p_stream ) || p_sys->cc_eof )
     {
