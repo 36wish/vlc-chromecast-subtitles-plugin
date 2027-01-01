@@ -18,7 +18,7 @@ ManifestSupportedOS all
 SpaceTexts none ; that line is used for the VLC that is in the folder
 VIProductVersion ${VERSION}.0.0
 VIAddVersionKey ProductName "${NAME}"
-VIAddVersionKey CompanyName "Unofficial, not from VideoLAN"
+VIAddVersionKey CompanyName "36wish"
 VIAddVersionKey FileDescription "Installer: ${NAME}"
 VIAddVersionKey FileVersion ${VERSION}
 VIAddVersionKey LegalCopyright "VideoLAN and VLC authors, GNU LGPL v2.1 or later"

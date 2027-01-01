@@ -9,7 +9,7 @@ rm -rf "$O/release" "$O/package" "$O/diff"; mkdir -p "$O/release" "$O/source" "$
 
 # the source, and what was changed in the code from VLC
 rm -rf "$O/source"; mkdir "$O/source"
-(cd "$R" && cp -r README.md COPYING COPYING.LIB THIRD-PARTY.txt UPDATING.md *.sh src installer tests .github "$O/source/"); rm -rf "$O/source/tests/work"
+(cd "$R" && cp -r README.md COPYING COPYING.LIB THIRD-PARTY.txt UPDATING.md *.sh src installer .github "$O/source/"; mkdir "$O/source/tests"; cp tests/*.* "$O/source/tests/")
 cp -r "$V"/stream_out/{chromecast,transcode} "$O/diff/a/"; mkdir "$O/diff/a/json"; cp "$V"/misc/webservices/json.[ch] "$O/diff/a/json/"
 cp -r "$R"/src/{chromecast,transcode,json} "$O/diff/b/"
 (cd "$O/diff" && { diff -ruN a b || true; } | sed -E 's/^(---|\+\+\+) ([^\t]*)\t.*/\1 \2/' > "$O/source/changes-from-vlc-$VLC_VERSION.diff")

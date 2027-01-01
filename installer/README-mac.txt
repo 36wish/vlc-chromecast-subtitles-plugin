@@ -11,28 +11,33 @@ It is one file, libcast_subtitles_plugin.dylib, for Apple silicon and Intel. The
 VLC app is not changed. Unofficial: not made or supported by VideoLAN.
 
 Add it
-  1. Quit VLC.
-  2. Double-click the zip file, if it isn't open yet.
-  3. Open Terminal. Type bash and a space, drag install.sh from this folder into the
-     Terminal window, and press Return.
-     The plugin is not signed by an Apple developer, so macOS won't open
-     install.sh with a double-click. This way works.
-  4. Open VLC, play a video, choose the subtitle, then use Playback > Renderer to
-     pick your Chromecast.
+  Quit VLC, then:
 
-  macOS can show a message that a background item was added. That is the setting
-  that tells VLC where the plugin is each time you log in. Leave it on.
+    cd ~/Downloads
+    unzip vlc-chromecast-subtitles-plugin-mac.zip   # if Safari hasn't already
+    cd vlc-chromecast-subtitles-plugin-mac
+    bash install.sh
 
-What install.sh does
-  - Puts the plugin in Library/Application Support/VLC Chromecast subtitles plugin
-    in your home folder, and takes off the mark that macOS puts on downloads.
-  - Adds Library/LaunchAgents/com.github.36wish.vlc-chromecast-subtitles-plugin.plist
-    there. It sets VLC_PLUGIN_PATH to the plugin's folder when you log in.
-  Only your own user account gets the plugin, and no password is needed.
+  In VLC, play a video, choose the subtitle, and pick the Chromecast in Playback >
+  Renderer.
 
 Remove it
-  Do step 3 again, and type a space and --remove after install.sh before you press
-  Return.
+    bash install.sh --remove
+
+What install.sh does
+  No sudo. It only changes your own user account:
+  - Copies the plugin to
+    ~/Library/Application Support/VLC Chromecast subtitles plugin/
+  - Removes com.apple.quarantine from that copy. The plugin isn't signed by an Apple
+    developer, so macOS wouldn't load it otherwise.
+  - Runs launchctl setenv VLC_PLUGIN_PATH with that folder, and adds a login agent
+    that does the same each time you log in:
+    ~/Library/LaunchAgents/com.github.36wish.vlc-chromecast-subtitles-plugin.plist
+    macOS can show a message about a new background item. That is this agent.
+  If VLC_PLUGIN_PATH is already set to another folder, it changes nothing.
+
+  Shells that were already open don't have VLC_PLUGIN_PATH. Start VLC from there with
+  open -a VLC, or export it first.
 
 Which VLC it works with
   VideoLAN's VLC 3.0.8 to 3.0.24, on macOS 10.13 or newer (11 on Apple silicon).
