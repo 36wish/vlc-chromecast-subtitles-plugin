@@ -31,7 +31,11 @@ Remove it
 Which VLC it works with
   VLC 3.0.8 to 3.0.24 on 64-bit Intel, AMD and ARM computers, with glibc 2.29 or
   newer, which means a Linux system from 2019 or later.
-  Tried with the VLC of Ubuntu and Debian
+  Tried with the VLC of Ubuntu 20.04, 22.04, 24.04 and 26.04, Debian 12 and 13,
+  Fedora 45 and Arch, and with the Flatpak and the Snap. On ARM, tried with Ubuntu
+  24.04 and Debian 12 and 13.
+  - Fedora: VLC only casts with the packages vlc-plugin-ffmpeg and, from RPM Fusion,
+    vlc-plugins-freeworld. That is so without this plugin too.
   - VLC 4 and VLC 3.0.7 and older: install.sh refuses.
   - A 3.0 version newer than 3.0.24: it should work, but was not tried.
   Updates of VLC leave the plugin in place.

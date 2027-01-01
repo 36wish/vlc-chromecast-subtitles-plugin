@@ -36,7 +36,8 @@ Remove it
 
 Which VLC it works with
   VideoLAN's VLC 3.0.8 to 3.0.24, on macOS 10.13 or newer (11 on Apple silicon).
-  Tried with VideoLAN's VLC 3.0.24 on macOS 15.
+  Tried with 3.0.24 for Apple silicon and for Intel, on a Mac with macOS 15 and
+  Apple silicon. Older versions should work, but were not tried.
   - VLC 4 and VLC 3.0.7 and older: install.sh refuses.
   - A 3.0 version newer than 3.0.24: it should work, but was not tried.
   Updates of VLC leave the plugin in place, because it isn't inside the app.

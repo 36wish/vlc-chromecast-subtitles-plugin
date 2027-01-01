@@ -12,5 +12,6 @@ An unofficial plugin for VLC 3.0 that draws the selected subtitles on the video 
 
 - The plugin is now there for Mac (Apple silicon and Intel) and for Linux (64-bit Intel, AMD and ARM).
 - A subtitle no longer goes missing when you pause the video around it.
+- Subtitles no longer come late on a slow computer.
 
 It was tested with real VLC files and a program that stands in for the Chromecast, not with a real one.

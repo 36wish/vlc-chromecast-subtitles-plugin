@@ -57,8 +57,8 @@ linux_folder() { # the "plugins" folder of a VLC from the distribution
     version=$(grep -aoE '[0-9]+\.[0-9]+\.[0-9]+[^ ]* (Vetinari|Otto Chriek)' "$core" 2>/dev/null | head -1 | cut -d' ' -f1)
     [ -n "$version" ] && { works_with "$version" || return; }
     if [ ! -e "$stock" ]; then
-        say "This VLC has no Chromecast support. Install the package that has it first, for example"
-        say "vlc-plugin-base on Debian and Ubuntu, or vlc-plugin-chromecast on other systems."
+        say "This VLC has no Chromecast support. Install your system's package for that first, such as"
+        say "vlc-plugin-base on Debian and Ubuntu."
         return
     fi
     [ "$(id -u)" = 0 ] || say "Your password may be needed to add the file there."

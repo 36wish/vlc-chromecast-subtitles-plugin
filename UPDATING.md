@@ -148,7 +148,7 @@ GitHub then builds everything again, tests it, and publishes the release with th
 
 Each file to download has the source in it, which the licence asks for. The Windows installer doesn't, and GitHub puts the source next to it in each release.
 
-The private repository has a limited number of free minutes each month, and a minute on a Mac counts as ten. A release needs about @MINUTES@ of them.
+The private repository has a limited number of free minutes each month, and a minute on a Mac counts as ten. A release needs about 130 of them.
 
 ## Traps
 
@@ -161,6 +161,7 @@ Each of these cost time once.
 - **`_WIN32_WINNT` has to stay `0x0502`**, the value VideoLAN builds 3.0 with. A higher one changes `struct pollfd` again.
 - **The ASS decoder of 3.0.16 crashes when it closes**, in programs that use VLC's library and not in VLC itself. It looks for a variable that only VLC's playlist has. `CreateScaleVariable()` in `cast.cpp` adds it.
 - **Subtitles around a pause.** VLC adds the length of a pause to the time of everything it sends after it, and subtitles are sent before their pictures. `shiftSpu()` in `cast.cpp` moves the ones in between. The tests called `pause` are for this.
+- **Subtitles came late on slow computers.** VLC has one lock for everything it sends to the Chromecast output, and converting the video keeps it nearly all the time. `letSpuPass()` in `cast.cpp` gives it away for a moment. A `-vvv` log has "subtitle is ... ms late" when it happens.
 - **VLC ignores the plugin.** It needs the priority above VLC's own module, and the demux filter has to keep the short name `cc_demux`, because VLC looks it up by that name.
 - **Don't touch `plugins.dat`.** VLC finds new plugin files each time it starts.
 - **3.0.7 and older are refused on purpose.** With 3.0.0, 3.0.4 and 3.0.6 a cast didn't stop at the end. 3.0.0 did that without the plugin too.
@@ -178,7 +179,7 @@ Each of these cost time once.
 - **"cannot find plug-in entry point".** Debian since 13 and Ubuntu since 24.04 look for `vlc_entry__3_0_0ft64` and not `vlc_entry__3_0_0f`. `build.sh` gives the plugin both names.
 - **The oldest system it works on** is set by the glibc of the container in `versions.sh`, `LINUX_IMAGE`. If Ubuntu 20.04 can't install packages any more, a newer one works, but then older systems can't load the plugin.
 - **The plugin links with a stand-in for `libvlccore.so.9`**, made from VLC's list of names. If linking says that a name is undefined, VLC's library doesn't have it.
-- **A Snap sets `VLC_PLUGIN_PATH` itself**, so `install.sh` adds its own menu entry for VLC. If the Snap changes how it starts VLC (`vlc-snap-wrapper.sh`), that has to change too.
+- **The Snap takes `VLC_PLUGIN_PATH` away** in its start script, so `install.sh` adds its own menu entry for VLC. If the Snap changes how it starts VLC (`vlc-snap-wrapper.sh`), that has to change too.
 
 **On a Mac**
 
