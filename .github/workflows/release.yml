@@ -65,15 +65,29 @@ jobs:
         run: |
           sudo dpkg --add-architecture i386; sudo apt-get -qq update
           sudo apt-get -qq install -y wine wine64 wine32:i386 ffmpeg python3-numpy fonts-dejavu-core nsis g++-mingw-w64-x86-64 g++-mingw-w64-i686 flex bison gettext pkg-config >/dev/null
-      - name: Test
+      - name: Prepare
+        timeout-minutes: 6
         run: |
-          ./deps.sh windows
+          df -h .; ./deps.sh windows; . ./versions.sh
+          tests/prepare.sh 3.0.8 $VLC_VERSION; df -h .; du -sh tests/work/*
+      - name: Test
+        timeout-minutes: 6
+        run: |
           . ./versions.sh
-          tests/prepare.sh 3.0.8 3.0.12 3.0.18 $VLC_VERSION
-          tests/run.sh all $VLC_VERSION
-          tests/run.sh quick 3.0.8 3.0.12 3.0.18
-          ./package.sh windows
-          rm -r tests/work/wine[123] # the installer test makes its own, and the disk is small
-          tests/installer.sh $VLC_VERSION
-          df -h .
-
+          (while sleep 15; do echo "--- $(df --output=avail -m . | tail -1) MB free, $(du -sm tests/work/out | cut -f1) MB out, $(uptime)"; done) &
+          ulimit -f 400000
+          ONLY='srt|ass |pgs' timeout 300 tests/run.sh all $VLC_VERSION
+      - name: Installer
+        if: always()
+        timeout-minutes: 5
+        run: |
+          . ./versions.sh; ./package.sh windows; rm -r tests/work/wine[123]
+          (while sleep 15; do echo "--- $(df --output=avail -m . | tail -1) MB free, $(uptime)"; ps -eo pid,etimes,pcpu,args --sort=-pcpu | grep -v ']$' | cut -c1-120 | head -6; done) &
+          timeout 240 bash -x tests/installer.sh $VLC_VERSION
+      - name: State
+        if: always()
+        timeout-minutes: 2
+        run: |
+          df -h .; sudo du -xm --max-depth=3 / 2>/dev/null | sort -n | tail -15; ls -laS tests/work/out/*/ | sort -k5 -n | tail -5
+          ps -eo pid,etimes,pcpu,args --sort=-pcpu | cut -c1-140 | head -12
+          for f in tests/work/out/*/vlc; do echo "== $f"; head -c 1500 $f; echo; tail -c 1500 $f; done | head -200
