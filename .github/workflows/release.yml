@@ -86,7 +86,9 @@ jobs:
           tests/run.sh all $VLC_VERSION
           tests/run.sh quick 3.0.8 3.0.12 3.0.18
           ./package.sh windows
+          rm -r tests/work/wine[123] # the installer test makes its own, and the disk is small
           tests/installer.sh $VLC_VERSION
+          df -h .
 
   test-linux:
     name: Test with VLC for Linux
