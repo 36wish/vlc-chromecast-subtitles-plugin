@@ -1,20 +1,19 @@
 name: hunt
 on: {push: {branches: [ci-hunt]}}
-permissions: {contents: read, actions: read}
+permissions: {contents: read}
 jobs:
   hunt:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with: {name: built, path: out, run-id: 53127644791, github-token: "${{ github.token }}"}
       - run: |
-          sudo apt-get -qq update; sudo apt-get -qq install -y ffmpeg python3-numpy fonts-dejavu-core vlc gettext pkg-config >/dev/null; nproc
-          mkdir -p t; ./deps.sh source; ./package.sh linux >/dev/null; tar xzf out/release/*.gz -C t; bash t/*/install.sh
-          tests/native.sh out/linux-x86_64/play
-          for i in 1 2 3 4 5 6 7 8; do
+          sudo apt-get -qq update; sudo apt-get -qq install -y ffmpeg python3-numpy fonts-dejavu-core vlc >/dev/null
+          sudo cp hunt/*.so /usr/lib/x86_64-linux-gnu/vlc/plugins/stream_out/
+          tests/native.sh hunt/play; n=0
+          ffprobe -v error -show_entries packet=stream_index,pts_time -of csv=p=0 tests/work/media/dvb.ts | awk -F, '$1==0{v=$2} $1==2{printf "%.2f ", v-$2}'
+          for i in 1 2 3 4 5 6; do
             ONLY='(dvb|pausepgs|pause3)' tests/run.sh all native || true
-            for o in tests/work/out/*.first; do [ -d $o ] || continue; echo "LOG $o"; grep -vE "encoder|GET_STATUS|set config|looking for|candidates|using .* module|removing module|ping|PING|Player state" $o/vlc | cut -c1-220 | head -150; 
-            ffprobe -v error -select_streams v -show_entries frame=pts_time -of csv=p=0 $o/1.mkv | tr -d , | awk '{d=$1-(NR-1)/25; if (d-p>0.02||p-d>0.02) print "picture", (NR-1)/25, "offset", p, "->", d; p=d}'; rm -rf $o; done
-          done
+            for o in tests/work/out/*dvb.first; do [ -d $o ] || continue; n=$((n+1)); echo "LOG $o"; grep -aE "HUNT|too late|dvb|late" $o/vlc | cut -c1-160 | head -90; rm -rf $o; done
+            [ $n -ge 2 ] && break
+          done; true
