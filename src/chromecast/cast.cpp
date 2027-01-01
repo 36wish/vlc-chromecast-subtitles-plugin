@@ -99,6 +99,7 @@ struct sout_stream_sys_t
         : httpd_host(httpd_host)
         , access_out_live(httpd_host, intf)
         , p_out(NULL)
+        , spu_waiting( 0 )
         , p_intf(intf)
         , b_supports_video(has_video)
         , i_port(port)
@@ -128,10 +129,12 @@ struct sout_stream_sys_t
     {
         assert(p_intf != NULL);
         vlc_mutex_init(&lock);
+        vlc_cond_init(&spu_sent);
     }
 
     ~sout_stream_sys_t()
     {
+        vlc_cond_destroy(&spu_sent);
         vlc_mutex_destroy(&lock);
     }
 
@@ -164,6 +167,8 @@ struct sout_stream_sys_t
     std::string        mime;
 
     vlc_mutex_t        lock; /* for input events cb */
+    std::atomic<unsigned> spu_waiting; /* subtitles waiting for the lock */
+    vlc_cond_t         spu_sent;
 
     intf_sys_t * const p_intf;
     const bool b_supports_video;
@@ -1179,6 +1184,12 @@ void sout_stream_sys_t::sendSpu( sout_stream_t *p_stream,
         block_Release( id->popBlock() );
     }
 
+    const vlc_tick_t i_spu_ts = sout_stream_id_sys_t::getTs( p_buffer );
+    if ( last_video_ts > VLC_TICK_INVALID && i_spu_ts > VLC_TICK_INVALID
+      && i_spu_ts < last_video_ts )
+        msg_Dbg( p_stream, "subtitle is %" PRId64 " ms late",
+                 ( last_video_ts - i_spu_ts ) / 1000 );
+
     attachSpu( p_stream );
 
     if ( spu_attached == id )
@@ -1763,13 +1774,23 @@ static int Send(sout_stream_t *p_stream, sout_stream_id_sys_t *id,
                 block_t *p_buffer)
 {
     sout_stream_sys_t *p_sys = p_stream->p_sys;
-    vlc_mutex_locker locker(&p_sys->lock);
 
+    /* On a slow computer, the video thread has the lock nearly all the time,
+     * and a subtitle could wait for it until its pictures are gone. So audio
+     * and video let a waiting subtitle go first. */
     if( id->fmt.i_cat == SPU_ES )
     {
+        p_sys->spu_waiting++;
+        vlc_mutex_locker locker(&p_sys->lock);
         p_sys->sendSpu( p_stream, id, p_buffer );
+        p_sys->spu_waiting--;
+        vlc_cond_broadcast( &p_sys->spu_sent );
         return VLC_SUCCESS;
     }
+
+    vlc_mutex_locker locker(&p_sys->lock);
+    while( p_sys->spu_waiting > 0 )
+        vlc_cond_wait( &p_sys->spu_sent, &p_sys->lock );
 
     if( p_sys->isFlushing( p_stream ) || p_sys->cc_eof )
     {
