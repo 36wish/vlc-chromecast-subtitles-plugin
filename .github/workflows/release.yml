@@ -65,24 +65,33 @@ jobs:
         run: |
           sudo dpkg --add-architecture i386; sudo apt-get -qq update
           sudo apt-get -qq install -y wine wine64 wine32:i386 ffmpeg python3-numpy fonts-dejavu-core nsis g++-mingw-w64-x86-64 g++-mingw-w64-i686 flex bison gettext pkg-config >/dev/null
-      - name: Prepare
-        timeout-minutes: 6
-        run: |
-          ./deps.sh windows; . ./versions.sh
-          tests/prepare.sh 3.0.8 3.0.12 3.0.18 $VLC_VERSION; df -h .
-      - name: Installer
-        if: always()
-        timeout-minutes: 4
-        run: |
-          . ./versions.sh; ./package.sh windows; tests/installer.sh $VLC_VERSION; rm -r tests/work/wine-*; df -h .
-      - name: Old versions
-        if: always()
-        timeout-minutes: 5
-        run: timeout 280 tests/run.sh quick 3.0.8 3.0.12 3.0.18
       - name: Test
-        if: always()
-        timeout-minutes: 15
         run: |
+          ./deps.sh windows
           . ./versions.sh
-          (while sleep 30; do echo "--- $(df --output=avail -m . | tail -1) MB free, $(uptime)"; ps -eo pid,etimes,pcpu,args --sort=-pcpu | grep -v ']$' | cut -c1-120 | sed -n 2,5p; done) &
-          timeout 870 tests/run.sh all $VLC_VERSION
+          tests/prepare.sh 3.0.8 3.0.12 3.0.18 $VLC_VERSION
+          tests/run.sh all $VLC_VERSION
+          tests/run.sh quick 3.0.8 3.0.12 3.0.18
+
+  # on its own computer, because these have little disk space and freeze when it is full
+  test-installer:
+    name: Test the Windows installer
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: {name: built, path: out}
+      - name: Install what the tests need
+        run: |
+          sudo dpkg --add-architecture i386; sudo apt-get -qq update
+          sudo apt-get -qq install -y wine wine64 wine32:i386 ffmpeg python3-numpy fonts-dejavu-core nsis g++-mingw-w64-x86-64 g++-mingw-w64-i686 flex bison gettext pkg-config >/dev/null
+      - name: Test
+        run: |
+          ./deps.sh windows
+          . ./versions.sh
+          tests/prepare.sh $VLC_VERSION
+          ./package.sh windows
+          tests/installer.sh $VLC_VERSION
+
