@@ -42,6 +42,7 @@ jobs:
 
   mac:
     name: Build and test for Mac
+    if: github.ref_name != 'ci-linux'
     runs-on: macos-15
     timeout-minutes: 15
     steps:
@@ -55,6 +56,7 @@ jobs:
 
   test-windows:
     name: Test with VLC for Windows
+    if: github.ref_name != 'ci-linux'
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -93,7 +95,7 @@ jobs:
         run: |
           ./deps.sh source
           ./package.sh linux
-          tests/linux.sh quick debian:11 debian:12 ubuntu:22.04 ubuntu:24.04 fedora:latest archlinux:latest
+          tests/linux.sh quick debian:12 ubuntu:20.04 ubuntu:22.04 ubuntu:24.04 ubuntu:26.04 fedora:latest archlinux:latest
           tests/linux.sh all debian:13
       - name: The Snap and the Flatpak
         run: tests/snap-flatpak.sh

@@ -11,20 +11,21 @@ name=$1 mode=$2; exec 3>&1 >/tmp/setup 2>&1
 if command -v apt-get; then export DEBIAN_FRONTEND=noninteractive; apt-get -qq update; apt-get -qq install -y vlc python3 sudo fonts-dejavu-core
 elif command -v dnf; then
     dnf -y install https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm
-    dnf -y install vlc vlc-plugins-freeworld vlc-plugin-chromecast python3 sudo dejavu-sans-fonts procps-ng
+    dnf -y install vlc vlc-plugins-freeworld vlc-plugin-chromecast python3 sudo util-linux dejavu-sans-fonts
     dnf -y install vlc-plugin-x264 || true
 elif command -v pacman; then pacman -Syu --noconfirm vlc vlc-plugins-all python sudo ttf-dejavu protobuf
 elif command -v zypper; then zypper -n install vlc vlc-codecs python3 sudo dejavu-fonts
 fi
 useradd -m u; echo 'u ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/u; chmod 440 /etc/sudoers.d/u
 exec >&3 2>&1
+[ -e /usr/bin/vlc ] && command -v su python3 >/dev/null || { tail -n 15 /tmp/setup; exit 1; }
 mkdir -p /tmp/w/tests/work; cp -r /plugin/tests/*.sh /plugin/tests/*.py /tmp/w/tests/; cp /plugin/versions.sh /tmp/w/
 cp -r /plugin/tests/work/media /plugin/tests/work/certs /tmp/w/tests/work/; cp /plugin/out/release/*-linux.tar.gz /tmp/w/; chown -R u /tmp/w
 find / -xdev -name 'lib*vlc*' -o -xdev -path '*/vlc/plugins/*' 2>/dev/null | sort > /tmp/before
 su u -c "cd /tmp/w; tar xzf *.tar.gz; cd *-linux; bash install.sh || exit 1; cd ..; tests/native.sh /plugin/out/linux-$(uname -m | sed s/aarch64/arm64/)/play >/dev/null
     CHECK=later NAME=$name tests/run.sh $mode native; CHECK=later NAME=$name tests/run.sh quick app; cp -r tests/work/out/* /out/
     cd *-linux; bash install.sh --remove"
-find / -xdev -name 'lib*vlc*' -o -xdev -path '*/vlc/plugins/*' 2>/dev/null | sort | cmp - /tmp/before && echo "nothing left behind"
+find / -xdev -name 'lib*vlc*' -o -xdev -path '*/vlc/plugins/*' 2>/dev/null | sort > /tmp/after; [ "$(cat /tmp/before)" = "$(cat /tmp/after)" ] && echo "nothing left behind"
 X
 for image in "$@"; do
     name=$(echo "${image##*/}" | sed 's/@.*//; s/[^a-z0-9.]/_/g'); echo "== $image"

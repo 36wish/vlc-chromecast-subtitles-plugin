@@ -2,18 +2,18 @@
 
 The plugin holds changed copies of three parts of VLC: its Chromecast output, its transcode output and its JSON parser. It replaces VLC's own Chromecast output while it's installed. So when VideoLAN fixes something in those parts, people with the plugin don't get the fix until it's in here too.
 
-Everything here runs on Linux. The examples go from VLC 3.0.24 to 3.0.25, which stands for whatever release is new.
+Most of this runs on Linux, and GitHub does the Mac part. The examples go from VLC 3.0.24 to 3.0.25, which stands for whatever release is new.
 
 ## 1. Does it need an update at all?
 
-The plugin is made for VLC 3.0, and VLC 3.0 releases all load each other's plugins. The installer also accepts any newer 3.0 release. So a new release normally works right away, and there are two questions to answer.
+The plugin is made for VLC 3.0, and VLC 3.0 releases all load each other's plugins. The installers also accept any newer 3.0 release. So a new release normally works right away, and there are two questions to answer.
 
 **Does the current plugin work with the new VLC?** Set up the repo as in [README.md](README.md), then:
 
 ```sh
 sudo dpkg --add-architecture i386 && sudo apt update
 sudo apt install wine wine32:i386 ffmpeg python3-numpy openssl fonts-dejavu-core
-./deps.sh && ./build.sh
+./deps.sh windows && ./build.sh windows
 tests/prepare.sh 3.0.25
 tests/run.sh all 3.0.25
 ```
@@ -45,7 +45,8 @@ cd ..
 Commit what you have first, so that the merge can be undone.
 
 1. In `versions.sh`, set `VLC_VERSION` to the new release and `VLC_SHA256` to its checksum. Set `LIBVLC_VERSION` and `LIBVLC_SHA256` for the nuget.org package: that site shows no SHA-256, so download the file, run `sha256sum` on it, and use that. If the package isn't there yet, leave these two as they are.
-2. Run `./deps.sh`. It keeps the old source in `deps/`, which the merge needs. If `deps/` is empty, run it once with the old `versions.sh` first.
+   For the tests on a Mac, set `VLC_MAC_ARM64_SHA256` and `VLC_MAC_INTEL64_SHA256` too. VideoLAN publishes them next to the files, in `https://get.videolan.org/vlc/3.0.25/macosx/`.
+2. Run `./deps.sh windows`. It keeps the old source in `deps/`, which the merge needs. If `deps/` is empty, run it once with the old `versions.sh` first.
 3. Run the merge, with the old release first:
 
    ```sh
@@ -74,37 +75,53 @@ What to look for in the result:
 ## 3. Build
 
 ```sh
-./build.sh
+./build.sh windows
+./linux.sh
 ```
 
-It makes the 64-bit and the 32-bit plugin. Always release both. If it says that something "was not declared", VLC renamed it or moved it: search the new source for it.
+The first makes the 64-bit and the 32-bit plugin for Windows, the second the ones for Linux on Intel, AMD and ARM. The Mac one can only be built on a Mac, with `./deps.sh mac && ./build.sh mac`, or by GitHub. Always release all of them together. If a build says that something "was not declared", VLC renamed it or moved it: search the new source for it.
 
-**protobuf:** the installed `protoc` and `PROTOBUF_VERSION` in `versions.sh` have to be the same version, and `deps.sh` stops if they aren't. When the build computer gets a newer `protoc`, change `PROTOBUF_VERSION` and its checksum with it. This has nothing to do with the protobuf in VLC.
+**protobuf:** `src/pb` is made by `protoc`, and has to be made again when `cast_channel.proto` or `PROTOBUF_VERSION` changes. Use the `protoc` of that same version:
+
+```sh
+protoc --cpp_out=src/pb -Isrc/chromecast src/chromecast/cast_channel.proto
+```
+
+GitHub checks that `src/pb` is current with Ubuntu 24.04's `protoc`, which is 3.21.12. With another `PROTOBUF_VERSION`, change that step in `release.yml` too. All of this has nothing to do with the protobuf in VLC.
 
 ## 4. Test
+
+On Linux:
 
 ```sh
 tests/prepare.sh 3.0.8 3.0.11 3.0.16 3.0.20 3.0.25    # after each build, since it also copies the new plugin
 tests/run.sh all 3.0.25
 tests/run.sh quick 3.0.8 3.0.11 3.0.16 3.0.20
-./package.sh
+./package.sh windows linux
 tests/installer.sh 3.0.25
+tests/linux.sh quick debian:12 debian:13 ubuntu:22.04 ubuntu:24.04 fedora:latest archlinux:latest
 ```
+
+For Mac, Snap and Flatpak, push the commit and run the release workflow by hand, on GitHub's page Actions > Release > Run workflow. It builds and tests everything and publishes nothing.
 
 | Script | What it does |
 | --- | --- |
-| `tests/prepare.sh` | Gets VLC files, makes the test videos and sets up Wine, all in `tests/work` |
-| `tests/run.sh` | Casts from VLC under Wine to a stand-in Chromecast, 32-bit and 64-bit. `all` covers the kinds of subtitles and things like seeking, switching, pausing and recasting. |
+| `tests/prepare.sh` | Gets VLC files for Windows, makes the test videos and sets up Wine, all in `tests/work` |
+| `tests/run.sh` | Casts from a real VLC to a stand-in Chromecast. `all` covers the kinds of subtitles and things like seeking, switching, pausing and recasting. |
 | `tests/installer.sh` | Installs, moves and uninstalls on a 64-bit and a 32-bit Windows folder |
+| `tests/linux.sh` | Installs the VLC of Linux systems in Docker, adds the plugin with `install.sh`, casts, and removes it |
+| `tests/snap-flatpak.sh`, `tests/mac.sh` | The same with the Snap and the Flatpak, and with VideoLAN's VLC on a Mac |
+| `tests/native.sh` | Sets up `run.sh` for the VLC that is installed on this computer |
 | `tests/chromecast.py` | The stand-in Chromecast, which saves the video that arrives |
 | `tests/check.py` | Checks on every picture of that video whether the right subtitle is on it |
 | `tests/media.py`, `tests/play.c` | Make the test videos, and play them with VLC's library |
 
 When a cast fails, its folder in `tests/work/out` has VLC's log (`vlc`), what the Chromecast saw (`log`) and the videos.
 
-These tests can't show everything. They don't cover finding a Chromecast on the network, how a real one behaves, real Windows, or the installer's windows. So before a release, also:
+These tests can't show everything. They don't cover finding a Chromecast on the network, how a real one behaves, real Windows, or what the installers look like. So before a release, also:
 
 - run the installer on Windows, and look at its pages
+- follow the steps of the Mac and Linux guides with a file downloaded in a browser
 - cast a video with subtitles to a real Chromecast, then seek, switch subtitles and stop
 - check that the video stops by itself at the end
 
@@ -112,37 +129,62 @@ These tests can't show everything. They don't cover finding a Chromecast on the 
 
 | Where | What |
 | --- | --- |
-| `versions.sh` | `PLUGIN_VERSION`. The installer, the list of apps and the file's properties take it from there. |
-| `installer/README.txt` | The VLC versions that were tried, "newer than 3.0.24", and the VLC release that the source is based on |
+| `versions.sh` | `PLUGIN_VERSION`. The installer, the list of apps, the file's properties and the release take it from there. |
+| `installer/README.txt`, `README-linux.txt`, `README-mac.txt` | The VLC versions that were tried, "newer than 3.0.24", and the VLC release that the source is based on |
 | `README.md` | The VLC release that `src` comes from |
-| `installer/installer.nsi` | Only if the range of VLC versions changes: the check and its messages are in the function `LookAtVlc` |
+| `RELEASE-NOTES.md` | What's new |
+| `installer/installer.nsi`, `installer/install.sh` | Only if the range of VLC versions changes: the checks and their messages are in `LookAtVlc` and `works_with` |
 
 There is also a page outside the repo with all the texts that people see. Change it along with them.
 
 ## 6. Release
 
 ```sh
-./package.sh
 git add -A && git commit && git push
+git tag v1.4 && git push origin v1.4    # the same version as PLUGIN_VERSION
 ```
 
-`out/` then has the installer and the zip. The zip has the source in it, which the licence asks for, so hand out both.
+GitHub then builds everything again, tests it, and publishes the release with the files for each system and their checksums. That takes a while, and the page Actions shows how far it is. If a test fails, nothing is published: correct it, commit, and move the tag with `git tag -f v1.4 && git push -f origin v1.4`. The links in `README.md` always go to the latest release.
+
+Each file to download has the source in it, which the licence asks for. The Windows installer doesn't, and GitHub puts the source next to it in each release.
+
+The private repository has a limited number of free minutes each month, and a minute on a Mac counts as ten. A release needs about @MINUTES@ of them.
 
 ## Traps
 
 Each of these cost time once.
 
+**In VLC**
+
 - **Casting hangs at the start.** `config_ChainParse()` never returns for an option that VLC doesn't know. `device-name` only exists from 3.0.24, so the plugin asks VLC which options it has before it uses them. Keep that code.
 - **A crash, or no connection, on old releases.** `struct pollfd` has 32-bit fields in VLC up to at least 3.0.11 and 16-bit ones by 3.0.16. `chromecast_communication.cpp` has a union that fits both.
 - **`_WIN32_WINNT` has to stay `0x0502`**, the value VideoLAN builds 3.0 with. A higher one changes `struct pollfd` again.
+- **The ASS decoder of 3.0.16 crashes when it closes**, in programs that use VLC's library and not in VLC itself. It looks for a variable that only VLC's playlist has. `CreateScaleVariable()` in `cast.cpp` adds it.
+- **Subtitles around a pause.** VLC adds the length of a pause to the time of everything it sends after it, and subtitles are sent before their pictures. `shiftSpu()` in `cast.cpp` moves the ones in between. The tests called `pause` are for this.
 - **VLC ignores the plugin.** It needs the priority above VLC's own module, and the demux filter has to keep the short name `cc_demux`, because VLC looks it up by that name.
 - **Don't touch `plugins.dat`.** VLC finds new plugin files each time it starts.
 - **3.0.7 and older are refused on purpose.** With 3.0.0, 3.0.4 and 3.0.6 a cast didn't stop at the end. 3.0.0 did that without the plugin too.
+
+**On Windows and in the tests**
+
 - **The nuget.org packages from 3.0.21 on have no x264 encoder**, which the normal VLC does have. `prepare.sh` copies it from 3.0.20. Without it, the tests try something that people don't have.
 - **Wine has no Arial**, which VLC draws subtitles with. `prepare.sh` puts another font in its place, otherwise no text shows up.
 - **Wine crashes with some environment variables set**, so the scripts start it with an empty environment.
 - **The installer and 32-bit Windows.** `SetRegView 64` made writing to the registry fail there, so the uninstall entry was missing. Use the `RegView64` macro.
 - **Quotes disappear in `$INSTDIR`.** NSIS takes them out, so read paths from the registry into another variable first.
+
+**On Linux**
+
+- **"cannot find plug-in entry point".** Debian since 13 and Ubuntu since 24.04 look for `vlc_entry__3_0_0ft64` and not `vlc_entry__3_0_0f`. `build.sh` gives the plugin both names.
+- **The oldest system it works on** is set by the glibc of the container in `versions.sh`, `LINUX_IMAGE`. If Ubuntu 20.04 can't install packages any more, a newer one works, but then older systems can't load the plugin.
+- **The plugin links with a stand-in for `libvlccore.so.9`**, made from VLC's list of names. If linking says that a name is undefined, VLC's library doesn't have it.
+- **A Snap sets `VLC_PLUGIN_PATH` itself**, so `install.sh` adds its own menu entry for VLC. If the Snap changes how it starts VLC (`vlc-snap-wrapper.sh`), that has to change too.
+
+**On a Mac**
+
+- **Don't put the plugin in the VLC app.** That breaks the app's signature.
+- **The plugin works unsigned** because VideoLAN gives VLC the right to load such plugins (`disable-library-validation`). Check that with `codesign -d --entitlements - /Applications/VLC.app` if a new VLC doesn't load it.
+- **VLC's library only finds its plugins when the program is called `VLC`.** `tests/native.sh` takes care of that.
 
 ## VLC 4
 

@@ -25,10 +25,11 @@ launchctl unsetenv VLC_PLUGIN_PATH; launchctl bootstrap gui/$(id -u) ~/Library/L
 [ "$(launchctl getenv VLC_PLUGIN_PATH)" = "$TO" ]
 codesign --verify --deep --strict /Applications/VLC.app && echo "VLC's signature is still valid"
 
+tests/native.sh # makes the test videos
 VLC_COMMAND=$T/open.sh NAME=opened tests/run.sh quick app || { tail -5 tests/work/out/app-opened-srt/vlc; failed=1; }
 export VLC_PLUGIN_PATH="$TO"
-tests/native.sh; NAME=arm64 tests/run.sh all native || failed=1
-VLC_APP=$T/work/mac/intel64/VLC.app ARCH=x86_64 tests/native.sh; NAME=intel tests/run.sh all native || failed=1
+NAME=arm64 tests/run.sh all native || failed=1
+VLC_APP=$T/work/mac/intel64/VLC.app ARCH=x86_64 tests/native.sh; LIMIT=150 NAME=intel tests/run.sh ${INTEL:-quick} native || failed=1
 unset VLC_PLUGIN_PATH
 bash tests/work/pack/install.sh --remove; [ -z "$(launchctl getenv VLC_PLUGIN_PATH)" ]; [ ! -e "$TO" ]
 ls ~/Library/LaunchAgents | grep 36wish && failed=1

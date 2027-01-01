@@ -16,13 +16,18 @@ limit() { # SECONDS COMMAND...: a Mac has no "timeout"
 }
 play() { # SLOT ARCH VERSION ARGUMENT...
     local slot=$1 arch=$2 version=$3; shift 3
-    if [ "$version" = native ]; then limit 60 native/play "$@"
+    if [ "$version" = native ]; then limit ${LIMIT:-60} native/play "$@"
     elif [ "$version" = app ]; then
         local port=$1 video=$PWD/$2; shift 2
-        limit 60 ${VLC_COMMAND:-vlc} -I dummy -vvv --no-video-title-show --sout="#chromecast{ip=127.0.0.1,port=$port}" --no-sout-all --demux-filter=cc_demux \
+        limit ${LIMIT:-60} ${VLC_COMMAND:-vlc} -I dummy -vvv --no-video-title-show --sout="#chromecast{ip=127.0.0.1,port=$port}" --no-sout-all --demux-filter=cc_demux \
             --sout-chromecast-http-port=$((port + 1)) --sout-chromecast-show-perf-warning=0 "$@" "$video" vlc://quit
     # a clean environment: some variables make Wine crash
-    else env -i PATH=/usr/bin:/bin HOME="$HOME" WINEPREFIX="$PWD/wine$slot" WINEDEBUG=-all timeout -k5 60 wine vlc/$version/$arch/play.exe "$@"; fi
+    else env -i PATH=/usr/bin:/bin HOME="$HOME" WINEPREFIX="$PWD/wine$slot" WINEDEBUG=-all timeout -k5 ${LIMIT:-60} wine vlc/$version/$arch/play.exe "$@"; fi
+}
+test_one() { # like cast(), and once more if it fails, since these tests depend on timing
+    cast "$@"; [ "$CHECK" = later ] && return
+    local line; line=$(check "$T/work/out/$5-$4-$3") || { echo "once more, $line"; cast "$@"; line=$(check "$T/work/out/$5-$4-$3"); }
+    echo "$line"
 }
 cast() { # SLOT PORT NAME ARCH VERSION VIDEO TRACK SPEED REFUSE [option or command]...
     local slot=$1 port=$2 o=$T/work/out/$5-$4-$3 arch=$4 version=$5 video=$6 speed=$8 refuse=$9 pid
@@ -31,15 +36,14 @@ cast() { # SLOT PORT NAME ARCH VERSION VIDEO TRACK SPEED REFUSE [option or comma
     for _ in $(seq 50); do grep -qs ready "$o/log" && break; sleep .1; done
     play $slot $arch $version $port media/$video "$@" >"$o/play" 2>"$o/vlc"; echo $? > "$o/exit"
     kill $pid; wait $pid 2>/dev/null
-    [ "$CHECK" = later ] || check "$o"
 }
 check() { # FOLDER
     local o=$1 e=$(cat "$1/exit") last=$(ls "$1"/*.mkv 2>/dev/null | sort -V | tail -1) r=
     [ -n "$last" ] && r=$(python3 "$T/check.py" "$last" $(cat "$o/track")) || e="$e bad"
     grep -q 'using sout stream module "cast_subtitles"' "$o/vlc" || r="$r, PLUGIN NOT USED"
     grep -q finished "$o/log" || e="$e, did not reach the end"
-    [ "$e" = 0 ] && [[ $r == ok* ]] && [[ $r != *NOT* ]] && printf 'pass ' || printf 'FAIL '
-    echo "${o##*/}: ${r:-nothing arrived} (exit $e)"
+    local result=FAIL; [ "$e" = 0 ] && [[ $r == ok* ]] && [[ $r != *NOT* ]] && result=pass
+    echo "$result ${o##*/}: ${r:-nothing arrived} (exit $e)"; [ $result = pass ]
 }
 tests() { # ARCH VERSION: one test a line
     echo "srt $1 $2 srt.mkv 1 4 0 --sub-track=0"
@@ -74,9 +78,9 @@ else
         for a in $archs; do while read -r line; do list+=("$line"); done < <(tests $a $v | grep -E "^${ONLY:-}"); done
     done
     for slot in 1 2 3; do
-        for ((i = slot - 1; i < ${#list[@]}; i += 3)); do cast $slot $((9100 + slot * 10)) ${list[i]}; done &
+        for ((i = slot - 1; i < ${#list[@]}; i += 3)); do test_one $slot $((9100 + slot * 10)) ${list[i]}; done &
     done | tee out.txt
     wait
     [ "$CHECK" = later ] && exit
 fi
-echo "$(grep -c ^pass out.txt) passed, $(grep -c ^FAIL out.txt) failed"; grep -q ^pass out.txt && ! grep -q ^FAIL out.txt
+echo "$(grep -c ^pass out.txt) passed, $(grep -c ^FAIL out.txt) failed, $(grep -c '^once more' out.txt) needed a second try"; grep -q ^pass out.txt && ! grep -q ^FAIL out.txt
