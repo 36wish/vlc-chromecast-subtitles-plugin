@@ -16,6 +16,6 @@ jobs:
           VLC_COMMAND="$HOME/.local/share/vlc-chromecast-subtitles-plugin/vlc" NAME=snap tests/run.sh quick app || true
           grep -aiE "plugin|cast" tests/work/out/app-snap-srt/vlc | cut -c1-200 | head -40
           echo "---- fedora"
-          sed -i 's/^chown -R "$OWNER"/rpm -qa | grep -i vlc; VLC_PLUGIN_PATH= su u -c "cd \/tmp\/w; CHECK=later NAME=stock tests\/run.sh quick app; cp -r tests\/work\/out\/*stock* \/out\/"\n&/' tests/linux.sh
-          tests/linux.sh quick fedora:latest || true; cat tests/work/log-fedora_latest | tail -40
-          for o in tests/work/out/*; do echo "LOG $o"; cat $o/log; grep -vE "set config|looking for|candidates" $o/vlc | cut -c1-200 | tail -60; done
+          docker run --rm fedora:latest bash -c "dnf -y install https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-45.noarch.rpm >/dev/null 2>&1; dnf list 'vlc*' 2>/dev/null"
+          tests/linux.sh quick fedora:latest || true
+          for o in tests/work/out/*native*; do echo "LOG $o"; cat $o/log; grep -iE "cast_sub|stream out|error|encoder module|matching" $o/vlc | cut -c1-200 | head -60; done

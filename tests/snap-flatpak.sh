@@ -14,7 +14,7 @@ desktop=~/.local/share/applications/vlc_vlc.desktop; grep "^Exec" $desktop || fa
 VLC_COMMAND="$HOME/.local/share/vlc-chromecast-subtitles-plugin/vlc" NAME=snap tests/run.sh quick app || { tail -5 tests/work/out/app-snap-srt/vlc; failed=1; }
 VLC_COMMAND="flatpak run $APP" NAME=flatpak tests/run.sh quick app || { tail -5 tests/work/out/app-flatpak-srt/vlc; failed=1; }
 bash tests/work/pack/install.sh --remove || failed=1
-find ~/.local/share ~/snap ~/.var -name '*chromecast*' 2>/dev/null | grep . && failed=1
+find ~/.local/share ~/snap ~/.var -name '*chromecast-subtitles*' -o -name 'libcast_*' 2>/dev/null | grep . && failed=1
 [ -e $desktop ] && failed=1
 flatpak override --user --show $APP | grep VLC_PLUGIN_PATH && failed=1
 [ $failed = 0 ] && echo "all passed"; exit $failed
