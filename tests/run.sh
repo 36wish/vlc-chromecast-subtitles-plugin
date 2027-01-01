@@ -79,7 +79,7 @@ if [ $mode = check ]; then
 else
     list=()
     for v in "$@"; do
-        if [ $v = native ] || [ $v = app ]; then archs=${NAME:-$(uname -m)}; else [ -f wine3/ready ] || { echo "run tests/prepare.sh $v first"; exit 1; }; archs="x64 x86"; fi
+        if [ $v = native ] || [ $v = app ]; then archs=${NAME:-$(uname -m)}; else [ -f wine1/ready ] || { echo "run tests/prepare.sh $v first"; exit 1; }; archs="x64 x86"; fi
         for a in $archs; do while read -r line; do list+=("$line"); done < <(tests $a $v | grep -E "^${ONLY:-}"); done
     done
     n=${PARALLEL:-$(($(getconf _NPROCESSORS_ONLN) * 3 / 4))}; n=$((n < 1 ? 1 : n > 3 ? 3 : n))

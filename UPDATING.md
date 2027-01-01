@@ -12,7 +12,7 @@ The plugin is made for VLC 3.0, and VLC 3.0 releases all load each other's plugi
 
 ```sh
 sudo dpkg --add-architecture i386 && sudo apt update
-sudo apt install wine wine32:i386 ffmpeg python3-numpy openssl fonts-dejavu-core
+sudo apt install wine wine64 wine32:i386 ffmpeg python3-numpy openssl fonts-dejavu-core
 ./deps.sh windows && ./build.sh windows
 tests/prepare.sh 3.0.25
 tests/run.sh all 3.0.25

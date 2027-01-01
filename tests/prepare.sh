@@ -26,12 +26,13 @@ for a in "x86_64 x64 64" "i686 x86 32"; do set -- $a
     for v in vlc/*/; do cp play-$2.exe $v$2/play.exe; cp "$R/out/$3-bit/libcast_subtitles_plugin.dll" $v$2/plugins/stream_out/; done
 done
 
-# one Wine folder for each test that runs at the same time. Wine has no Arial, VLC's default font.
-if [ ! -f wine3/ready ]; then
+# one Wine folder for each test that runs at the same time, as many as run.sh uses. Wine has no Arial, VLC's default font.
+n=${PARALLEL:-$(($(nproc) * 3 / 4))}; n=$((n < 1 ? 1 : n > 3 ? 3 : n))
+if [ ! -f wine$n/ready ]; then
     rm -rf wine?
     env -i PATH=/usr/bin:/bin HOME="$HOME" WINEPREFIX="$PWD/wine0" WINEDEBUG=-all WINEDLLOVERRIDES=mscoree,mshtml= wine wineboot -i >/dev/null 2>&1
     env -i PATH=/usr/bin:/bin WINEPREFIX="$PWD/wine0" wineserver -w
     for f in arial arialbd; do cp /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf wine0/drive_c/windows/Fonts/$f.ttf; done
-    for i in 2 3; do cp -a wine0 wine$i; done; mv wine0 wine1; touch wine3/ready
+    for i in $(seq 2 $n); do cp -a wine0 wine$i; touch wine$i/ready; done; mv wine0 wine1; touch wine1/ready
 fi
 echo "ready: now run tests/run.sh"
