@@ -44,7 +44,7 @@ linux() { # PLATFORM NAME
     # the program that tests/run.sh plays with
     for s in $(cat "$R/deps/vlc-$VLC_VERSION/lib/libvlc.sym"); do echo "void $s(void) {}"; done | $X-gcc -w -fPIC -shared -Wl,-soname,libvlc.so.5 -x c - -o "$O/libvlc.so"
     $X-gcc -O2 -w -std=gnu11 -DHAVE_CONFIG_H -include "$R/deps/linux-$1/vlc-$VLC_VERSION/config.h" -I"$R/deps/vlc-$VLC_VERSION/include" \
-        -I"$R/deps/linux-$1/vlc-$VLC_VERSION/include" "$R/tests/play.c" -o "$O/play" "$O/libvlc.so" "$O/libvlccore.so"
+        -I"$R/deps/linux-$1/vlc-$VLC_VERSION/include" "$R/tests/play.c" -o "$R/out/linux-$2/play" "$O/libvlc.so" "$O/libvlccore.so"
 }
 
 mac() {

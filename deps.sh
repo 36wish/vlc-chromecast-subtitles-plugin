@@ -1,8 +1,9 @@
 #!/bin/bash
-# Downloads and prepares what build.sh needs, in deps/: deps.sh windows|linux|mac
+# Downloads and prepares what build.sh needs, in deps/: deps.sh windows|linux|mac|source
 #   windows: on Linux, with mingw-w64, for 32-bit and 64-bit VLC
 #   linux:   on Linux, for x86-64 and ARM64. Run it where the oldest glibc is that should work:
 #            linux.sh does that, in Ubuntu 20.04.
+#   source:  only the source of VLC, which package.sh needs
 #   mac:     on a Mac with Xcode's command line tools, for Intel and Apple silicon
 # The versions are in versions.sh. Run it once, and again after changing versions.sh.
 set -euo pipefail
@@ -27,6 +28,7 @@ fetch vlc-$V.tar.xz $VLC_SHA256 \
 fetch protobuf-$B.tar.gz $PROTOBUF_SHA256 \
     https://github.com/protocolbuffers/protobuf/archive/refs/tags/v$B.tar.gz \
     http://archive.ubuntu.com/ubuntu/pool/main/p/protobuf/protobuf_$B.orig.tar.gz & pids+=($!)
+if [ $T = source ]; then wait ${pids[0]}; unpack vlc-$V.tar.xz vlc-$V; exit; fi
 if [ $T = windows ]; then
     fetch libvlc-$L.zip $LIBVLC_SHA256 \
         https://api.nuget.org/v3-flatcontainer/videolan.libvlc.windows/$L/videolan.libvlc.windows.$L.nupkg & pids+=($!)
@@ -67,7 +69,7 @@ mac)
     # one after the other, because both architectures of protobuf are built at once
     export MACOSX_DEPLOYMENT_TARGET=$MAC_MINIMUM
     prepare mac "" clang clang++ "" "-DCMAKE_OSX_ARCHITECTURES=x86_64;arm64" -DCMAKE_OSX_DEPLOYMENT_TARGET=$MAC_MINIMUM & pids+=($!);;
-*) echo "deps.sh windows|linux|mac"; exit 1;;
+*) echo "deps.sh windows|linux|mac|source"; exit 1;;
 esac
 for p in "${pids[@]}"; do wait $p || { echo "failed: see the .log files in the folders of deps/"; tail -5 "$D"/*/*.log; exit 1; }; done
 echo "ready: now run ./build.sh $T"

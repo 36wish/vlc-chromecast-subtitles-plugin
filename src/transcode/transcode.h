@@ -60,6 +60,9 @@ struct sout_stream_sys_t
     bool            b_soverlay;
     config_chain_t  *p_spu_cfg;
     spu_t           *p_spu;
+    /* After a pause: the subtitles for the pictures before i_spu_switch */
+    spu_t           *p_spu_old;
+    vlc_tick_t       i_spu_switch;
     filter_t        *p_spu_blend;
 
     /* Sync */

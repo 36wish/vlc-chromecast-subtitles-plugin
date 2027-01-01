@@ -156,7 +156,7 @@ struct sout_stream_sys_t
     int forward( sout_stream_t *, sout_stream_id_sys_t *, block_t * );
     void drainDelayed( sout_stream_t * );
     void onResume( vlc_tick_t );
-    void shiftSpu( sout_stream_t *, vlc_tick_t );
+    void shiftSpu( sout_stream_t *, vlc_tick_t, vlc_tick_t );
     httpd_host_t      *httpd_host;
     sout_access_out_sys_t access_out_live;
 
@@ -1207,9 +1207,11 @@ void sout_stream_sys_t::onResume( vlc_tick_t i_length )
  * it: the subtitle would be missing. Called when the video gets to that point,
  * to move the subtitles that were sent before it. */
 void sout_stream_sys_t::shiftSpu( sout_stream_t *p_stream,
-                                  vlc_tick_t i_length )
+                                  vlc_tick_t i_length, vlc_tick_t i_switch )
 {
     const unsigned int i_resume = resume_count - pauses.size() + 1;
+    msg_Dbg( p_stream, "moving the subtitles by %" PRId64 " ms, after a pause of %" PRId64 " ms",
+             i_length / 1000, pauses.front() / 1000 );
     pauses.erase( pauses.begin() );
 
     for ( size_t i = 0; i < streams.size(); i++ )
@@ -1231,7 +1233,9 @@ void sout_stream_sys_t::shiftSpu( sout_stream_t *p_stream,
         /* Start again with a new decoder, since the old one has the old times */
         if ( b_moved && spu_attached == streams[i] )
         {
+            var_SetInteger( p_stream->p_sout, "sout-spu-switch", i_switch );
             detachSpu();
+            var_SetInteger( p_stream->p_sout, "sout-spu-switch", VLC_TICK_INVALID );
             attachSpu( p_stream );
         }
     }
@@ -1259,7 +1263,8 @@ int sout_stream_sys_t::forward( sout_stream_t *p_stream,
         {
             if ( last_video_ts > VLC_TICK_INVALID && !pauses.empty()
               && i_ts - last_video_ts > pauses.front() - SPU_PAUSE_MARGIN )
-                shiftSpu( p_stream, i_ts - last_video_ts - video_interval );
+                shiftSpu( p_stream, i_ts - last_video_ts - video_interval,
+                          i_ts - video_interval / 2 );
             else if ( last_video_ts > VLC_TICK_INVALID )
                 video_interval = i_ts - last_video_ts;
             last_video_ts = i_ts;
@@ -1972,6 +1977,7 @@ static int Open(vlc_object_t *p_this)
     }
 
     var_Create( p_stream->p_sout, "sout-spu-input", VLC_VAR_ADDRESS );
+    var_Create( p_stream->p_sout, "sout-spu-switch", VLC_VAR_INTEGER );
     CreateScaleVariable( VLC_OBJECT(p_stream->p_sout) );
     p_intf->setOnInputEventCb(on_input_event_cb, p_stream);
 
@@ -2016,6 +2022,7 @@ static void Close(vlc_object_t *p_this)
     assert(p_sys->out_streams.empty() && p_sys->streams.empty());
     var_Destroy( p_stream->p_sout, SOUT_CFG_PREFIX "sys" );
     var_Destroy( p_stream->p_sout, "sout-spu-input" );
+    var_Destroy( p_stream->p_sout, "sout-spu-switch" );
     var_Destroy( p_stream->p_sout, SOUT_CFG_PREFIX "sout-mux-caching" );
 
     assert(p_sys->streams.empty() && p_sys->out_streams.empty());

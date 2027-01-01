@@ -1,0 +1,130 @@
+# Builds the plugin for Windows, Linux and Mac, tests it, and publishes it as a release.
+# It runs for a version tag, like v1.3, and that is the only time it publishes. Run it by hand
+# (Actions > Release > Run workflow) to build and test without publishing.
+# It doesn't run for each push, because minutes on a Mac cost ten times as much as on Linux.
+name: Release
+on:
+  push:
+    tags: ['v*']
+    branches: ['ci-*']
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build for Windows and Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: The tag has to be the version in versions.sh
+        if: github.ref_type == 'tag'
+        run: . ./versions.sh; [ "$GITHUB_REF_NAME" = "v$PLUGIN_VERSION" ] || { echo "the tag is $GITHUB_REF_NAME, versions.sh has $PLUGIN_VERSION"; exit 1; }
+      - name: Install what the build needs
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y --no-install-recommends g++-mingw-w64-x86-64 g++-mingw-w64-i686 protobuf-compiler nsis flex bison gettext pkg-config >/dev/null
+      - name: The generated protobuf code has to be current
+        run: |
+          mkdir /tmp/pb; protoc --cpp_out=/tmp/pb -Isrc/chromecast src/chromecast/cast_channel.proto; diff -r /tmp/pb src/pb
+      - name: Build
+        run: |
+          ./deps.sh windows; ./build.sh windows
+          ./linux.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: built
+          retention-days: 3
+          path: |
+            out/*/libcast_subtitles_plugin.*
+            out/*/play
+
+  mac:
+    name: Build and test for Mac
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build
+        run: ./deps.sh mac; ./build.sh mac
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: {name: built-mac, path: out/mac, retention-days: 3}
+      - name: Test
+        run: tests/mac.sh
+
+  test-windows:
+    name: Test with VLC for Windows
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: {name: built, path: out}
+      - name: Install what the tests need
+        run: |
+          sudo dpkg --add-architecture i386; sudo apt-get -qq update
+          sudo apt-get -qq install -y wine wine32:i386 ffmpeg python3-numpy fonts-dejavu-core nsis g++-mingw-w64-x86-64 g++-mingw-w64-i686 flex bison gettext pkg-config >/dev/null
+      - name: Test
+        run: |
+          ./deps.sh windows
+          . ./versions.sh
+          tests/prepare.sh 3.0.8 3.0.12 3.0.18 $VLC_VERSION
+          tests/run.sh all $VLC_VERSION
+          tests/run.sh quick 3.0.8 3.0.12 3.0.18
+          ./package.sh windows
+          tests/installer.sh $VLC_VERSION
+
+  test-linux:
+    name: Test with VLC for Linux
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: {name: built, path: out}
+      - name: Install what the tests need
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y ffmpeg python3-numpy fonts-dejavu-core flatpak >/dev/null
+      - name: The VLC of Linux systems
+        run: |
+          ./deps.sh source
+          ./package.sh linux
+          tests/linux.sh quick debian:11 debian:12 ubuntu:22.04 ubuntu:24.04 fedora:latest archlinux:latest
+          tests/linux.sh all debian:13
+      - name: The Snap and the Flatpak
+        run: tests/snap-flatpak.sh
+
+  release:
+    name: Publish
+    if: github.ref_type == 'tag'
+    needs: [build, mac, test-windows, test-linux]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: {name: built, path: out}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: {name: built-mac, path: out/mac}
+      - name: Make the files
+        run: |
+          sudo apt-get -qq update; sudo apt-get -qq install -y --no-install-recommends nsis >/dev/null
+          ./deps.sh source
+          ./package.sh windows linux mac
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" out/release/* --verify-tag --title "Version ${GITHUB_REF_NAME#v}" --notes-file RELEASE-NOTES.md
+      - name: The files on the release have to be the ones made here
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir check; gh release download "$GITHUB_REF_NAME" --dir check
+          diff -r out/release check && cd check && sha256sum -c SHA256SUMS.txt

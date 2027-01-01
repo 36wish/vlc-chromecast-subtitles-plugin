@@ -1,5 +1,5 @@
 # What the build uses. UPDATING.md says when and how to change it.
-PLUGIN_VERSION=1.2
+PLUGIN_VERSION=1.3
 
 # The VLC release that src/ is based on. VideoLAN publishes the SHA-256 of the source
 # next to it, as vlc-VERSION.tar.xz.sha256.
@@ -21,3 +21,6 @@ MAC_MINIMUM=10.13
 # VideoLAN's VLC for Mac, which the tests use
 VLC_MAC_ARM64_SHA256=64a89d93cdd30b0e97131743e246373db82d6826ea882d265d46d74b136da2b7
 VLC_MAC_INTEL64_SHA256=1ef6c903e2dc026d4e58ddf7b2a9ed0eb6f8caf80a9a9f46f96490340b962707
+# What the tests on a Mac check the videos with, from pypi.org
+TEST_NUMPY=2.6.0
+TEST_FFMPEG=0.8.2

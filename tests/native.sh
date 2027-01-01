@@ -9,12 +9,15 @@ T=$(cd "$(dirname "$0")" && pwd); R=$T/..; . "$R/versions.sh"; mkdir -p "$T/work
     -keyout certs/key.pem -out certs/cert.pem 2>/dev/null; }
 case $(uname) in
 Darwin) D=$R/deps/mac/vlc-$VLC_VERSION; L=${VLC_APP:-/Applications/VLC.app}/Contents/MacOS/lib
+    # On a Mac, VLC's library looks for "plugins" next to the program, and only if that is called VLC
+    ln -sfn "${L%/lib}/plugins" native/plugins; rm -f native/play
+    printf '#!/bin/sh\nexec "${0%%/*}/VLC" "$@"\n' > native/play; chmod 755 native/play; PLAY=native/VLC
     set -- "${1:-}" clang ${ARCH:+-arch $ARCH} "$L/libvlc.dylib" "$L/libvlccore.dylib" -Wl,-rpath,"$L";;
 *)  D=$R/deps/linux-$(uname -m)/vlc-$VLC_VERSION
     set -- "${1:-}" gcc $(ldconfig -p | sed -n 's/.*=> \(.*libvlc\(core\)\?\.so\.[0-9]*\)$/\1/p');;
 esac
-if [ -n "$1" ]; then cp "$1" native/play; else
+if [ -n "$1" ]; then install -m 755 "$1" ${PLAY:-native/play}; else
     cc=$2; shift 2
-    $cc -O2 -w -std=gnu11 -DHAVE_CONFIG_H -include "$D/config.h" -I"$R/deps/vlc-$VLC_VERSION/include" -I"$D/include" "$T/play.c" -o native/play "$@"
+    $cc -O2 -w -std=gnu11 -DHAVE_CONFIG_H -include "$D/config.h" -I"$R/deps/vlc-$VLC_VERSION/include" -I"$D/include" "$T/play.c" -o ${PLAY:-native/play} "$@"
 fi
 echo "ready: now run tests/run.sh all native"

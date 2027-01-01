@@ -705,7 +705,18 @@ static void OutputFrame( sout_stream_t *p_stream, picture_t *p_pic, sout_stream_
      * Encoding
      */
     /* Check if we have a subpicture to overlay */
-    if( p_sys->p_spu )
+    spu_t *p_spu = p_sys->p_spu;
+    if( p_sys->p_spu_old )
+    {
+        if( p_pic->date < p_sys->i_spu_switch )
+            p_spu = p_sys->p_spu_old;
+        else
+        {
+            spu_Destroy( p_sys->p_spu_old );
+            p_sys->p_spu_old = NULL;
+        }
+    }
+    if( p_spu )
     {
         video_format_t fmt = id->p_encoder->fmt_in.video;
         if( fmt.i_visible_width <= 0 || fmt.i_visible_height <= 0 )
@@ -716,7 +727,7 @@ static void OutputFrame( sout_stream_t *p_stream, picture_t *p_pic, sout_stream_
             fmt.i_y_offset       = 0;
         }
 
-        subpicture_t *p_subpic = spu_Render( p_sys->p_spu, NULL, &fmt,
+        subpicture_t *p_subpic = spu_Render( p_spu, NULL, &fmt,
                                              &id->p_decoder->fmt_out.video,
                                              p_pic->date, p_pic->date, false );
 
@@ -736,7 +747,7 @@ static void OutputFrame( sout_stream_t *p_stream, picture_t *p_pic, sout_stream_
                 }
             }
             if( unlikely( !p_sys->p_spu_blend ) )
-                p_sys->p_spu_blend = filter_NewBlend( VLC_OBJECT( p_sys->p_spu ), &fmt );
+                p_sys->p_spu_blend = filter_NewBlend( VLC_OBJECT( p_stream ), &fmt );
             if( likely( p_sys->p_spu_blend ) )
                 picture_BlendSubpicture( p_pic, p_sys->p_spu_blend, p_subpic );
             subpicture_Delete( p_subpic );

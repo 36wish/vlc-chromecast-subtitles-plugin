@@ -20,10 +20,11 @@ L=[(3*k+1,3*k+2) for k in range(D//3)]
 open('media/s.srt','w').write(''.join(f"{i+1}\n{ts(a)} --> {ts(b)}\nLine number {i} MMMM\n\n" for i,(a,b) in enumerate(L)))
 L2=[(3*k+2,3*k+3) for k in range(D//3)]
 open('media/s2.srt','w').write(''.join(f"{i+1}\n{ts(a)} --> {ts(b)}\nSecond track {i} WWWW\n\n" for i,(a,b) in enumerate(L2)))
+FONT=next(f for f in ("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf","/System/Library/Fonts/Supplemental/Arial.ttf") if os.path.exists(f))
 r=lambda c:subprocess.check_call(c,shell=True)
 q="ffmpeg -v error -y -i media/base.mkv "
 r(q+"-i media/s.srt -i media/s2.srt -map 0 -map 1 -map 2 -c copy -c:s srt -disposition:s:0 default media/srt.mkv")
-r(q+"-i media/s.srt -map 0 -map 1 -c copy -c:s ass -disposition:s:0 default -attach /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf -metadata:s:t mimetype=application/x-truetype-font media/ass.mkv")
+r(q+"-i media/s.srt -map 0 -map 1 -c copy -c:s ass -disposition:s:0 default -attach "+FONT+" -metadata:s:t mimetype=application/x-truetype-font media/ass.mkv")
 r(q+"-i media/s.srt -map 0 -map 1 -c copy -c:s mov_text -disposition:s:0 default media/tx3g.mp4")
 
 # a picture subtitle (PGS), a white box at the same times as track 1
