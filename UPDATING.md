@@ -139,12 +139,9 @@ There is also a page outside the repo with all the texts that people see. Change
 
 ## 6. Release
 
-```sh
-git add -A && git commit && git push
-git tag v1.4 && git push origin v1.4    # the same version as PLUGIN_VERSION
-```
+Push the commit with the new `PLUGIN_VERSION`. Then, on GitHub, open Actions > Release, press **Run workflow**, tick **Publish it as a release**, and press the green button.
 
-GitHub then builds everything again, tests it, and publishes the release with the files for each system and their checksums. That takes a while, and the page Actions shows how far it is. If a test fails, nothing is published: correct it, commit, and move the tag with `git tag -f v1.4 && git push -f origin v1.4`. The links in `README.md` always go to the latest release.
+GitHub then builds everything again, tests it, and publishes the release with the files for each system and their checksums. That takes a while, and the page Actions shows how far it is. If a test fails, nothing is published: correct it, push, and run it again. The links in `README.md` always go to the latest release.
 
 Each file to download has the source in it, which the licence asks for. The Windows installer doesn't, and GitHub puts the source next to it in each release.
 

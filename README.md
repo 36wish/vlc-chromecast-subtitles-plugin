@@ -51,13 +51,12 @@ The installer is a 32-bit program, so it runs on 32-bit and 64-bit Windows. It h
 
 ## Release
 
-GitHub does all of it. [release.yml](.github/workflows/release.yml) builds the three versions, tests them, and publishes them with their checksums when a version tag is pushed:
+GitHub does all of it. [release.yml](.github/workflows/release.yml) builds the three versions, tests them, and publishes them with their checksums:
 
-```sh
-git tag v1.3 && git push origin v1.3    # the same version as in versions.sh
-```
+1. Open [Actions > Release](https://github.com/36wish/vlc-chromecast-subtitles-plugin/actions/workflows/release.yml) and press **Run workflow**.
+2. Tick **Publish it as a release**, and press the green **Run workflow** button.
 
-To build and test without publishing, run it by hand on the Actions page. It doesn't run for each push, because minutes on a Mac count ten times as much as on Linux.
+The version comes from `versions.sh`, and the text from `RELEASE-NOTES.md`. Without the tick, it only builds and tests. Pushing a version tag, like `v1.3`, publishes too. It doesn't run for each push, because minutes on a Mac count ten times as much as on Linux.
 
 ## Test
 

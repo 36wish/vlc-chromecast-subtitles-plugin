@@ -31,6 +31,8 @@ test_one() { # like cast(), and once more if it fails, since these tests depend 
     local line; line=$(check "$T/work/out/$5-$4-$3") || { echo "once more, $line"
         rm -rf "out/$5-$4-$3.first"; mv "out/$5-$4-$3" "out/$5-$4-$3.first"; cast "$@"; line=$(check "$T/work/out/$5-$4-$3"); }
     echo "$line"
+    # GitHub's computers have little disk space
+    if [ -n "${CI:-}" ] && [[ $line == pass* ]]; then rm -f "$T/work/out/$5-$4-$3"/*.mkv; fi
 }
 cast() { # SLOT PORT NAME ARCH VERSION VIDEO TRACK SPEED REFUSE [option or command]...
     local slot=$1 port=$2 o=$T/work/out/$5-$4-$3 arch=$4 version=$5 video=$6 speed=$8 refuse=$9 pid
