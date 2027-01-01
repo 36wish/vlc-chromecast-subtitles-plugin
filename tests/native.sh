@@ -3,6 +3,7 @@
 # installed on this Linux computer or Mac. Add the plugin to that VLC before (install.sh).
 # PROGRAM: play.c, already built. Without it, this builds it, which needs deps.sh to have run.
 set -euo pipefail
+[ -n "${1:-}" ] && set -- "$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
 T=$(cd "$(dirname "$0")" && pwd); R=$T/..; . "$R/versions.sh"; mkdir -p "$T/work/native"; cd "$T/work"
 [ -f media/mpeg2.mkv ] || python3 "$T/media.py"
 [ -f certs/key.pem ] || { mkdir -p certs; openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj /CN=127.0.0.1 \
