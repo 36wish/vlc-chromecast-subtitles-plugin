@@ -11,7 +11,7 @@ name=$1 mode=$2; exec 3>&1 >/tmp/setup 2>&1
 if command -v apt-get; then export DEBIAN_FRONTEND=noninteractive; apt-get -qq update; apt-get -qq install -y vlc python3 sudo fonts-dejavu-core
 elif command -v dnf; then
     dnf -y install https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm
-    dnf -y install --skip-unavailable vlc vlc-plugins-freeworld python3 sudo util-linux dejavu-sans-fonts tar gzip findutils
+    dnf -y install --skip-unavailable vlc vlc-plugin-ffmpeg vlc-plugins-freeworld python3 sudo util-linux dejavu-sans-fonts tar gzip findutils
     rpm -qa | grep -i vlc
 elif command -v pacman; then pacman -Syu --noconfirm vlc vlc-plugins-all python sudo ttf-dejavu protobuf
 elif command -v zypper; then zypper -n install vlc vlc-codecs python3 sudo dejavu-fonts

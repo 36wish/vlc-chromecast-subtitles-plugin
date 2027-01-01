@@ -117,7 +117,10 @@ linux_snap() { # the Snap can't be changed either, and sets the folder itself, s
     cat > "$start" <<'X'
 #!/bin/sh
 # Starts the Snap VLC with the Chromecast subtitles plugin
-exec snap run --shell vlc -c 'VLC_PLUGIN_PATH=$SNAP_USER_COMMON/chromecast-subtitles-plugin exec "$SNAP/usr/bin/vlc-snap-wrapper.sh" "$@"' vlc "$@"
+# The Snap's own start script takes VLC_PLUGIN_PATH away, so this sets it there.
+exec snap run --shell vlc -c '
+    start=$(sed "s|^unset VLC_PLUGIN_PATH|export VLC_PLUGIN_PATH=\"$SNAP_USER_COMMON/chromecast-subtitles-plugin\"|" "$SNAP/usr/bin/vlc-snap-wrapper.sh")
+    exec bash -c "$start" vlc "$@"' vlc "$@"
 X
     chmod 755 "$start"
     sed "s|/snap/bin/vlc|$start|" /var/lib/snapd/desktop/applications/vlc_vlc.desktop > "$desktop" \
