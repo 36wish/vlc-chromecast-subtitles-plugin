@@ -1,5 +1,5 @@
-Chromecast subtitles: a plugin for VLC 3.0 (64-bit Windows)
-===========================================================
+Chromecast subtitles: a plugin for VLC 3.0 (Windows)
+====================================================
 
 What it does
   When you play a video to a Chromecast from VLC, the subtitle track you
@@ -12,13 +12,12 @@ changed or replaced. Unofficial: not made or supported by VideoLAN.
 
 Add it with the installer
   1. Close VLC.
-  2. Run vlc-chromecast-subtitles-plugin-setup.exe. It needs administrator
-     rights, because VLC is usually in Program Files. It is not signed, so Windows
-     may show a warning.
+  2. Run vlc-chromecast-subtitles-plugin-setup.exe. It needs administrator rights.
+     It is not signed, so Windows may show a warning.
   3. Check the VLC folder. The installer looks for VLC and fills in its folder. If
      it doesn't find VLC, or you want another one, such as a portable copy, click
      Browse and choose the folder. The line under it says whether the plugin works
-     with the VLC in that folder.
+     with the VLC in that folder, and if it is 32-bit or 64-bit.
   4. Click Install.
   5. Open VLC, play a video, choose the subtitle, then use Playback > Renderer to
      pick your Chromecast.
@@ -32,18 +31,21 @@ Remove it
 Add it by hand instead
   1. Close VLC.
   2. Copy libcast_subtitles_plugin.dll to the plugins\stream_out folder inside your
-     VLC folder, usually
+     VLC folder. Take it from the folder that fits your VLC:
+     64-bit VLC: from 64-bit, usually to
      C:\Program Files\VideoLAN\VLC\plugins\stream_out
+     32-bit VLC: from 32-bit, usually to
+     C:\Program Files (x86)\VideoLAN\VLC\plugins\stream_out
   3. Open VLC.
   To remove it, close VLC and delete that one file.
 
 Which VLC it works with
-  64-bit VLC 3.0.8 to 3.0.24. Each of these was tried: 3.0.8, 3.0.10, 3.0.11,
-  3.0.12, 3.0.14, 3.0.16, 3.0.17.4, 3.0.18, 3.0.19, 3.0.20, 3.0.21, 3.0.22,
-  3.0.23, 3.0.23.1 and 3.0.24.
+  VLC 3.0.8 to 3.0.24, 32-bit and 64-bit. Both were tried with 3.0.8, 3.0.10,
+  3.0.11, 3.0.12, 3.0.14, 3.0.16, 3.0.17.4, 3.0.18, 3.0.19, 3.0.20, 3.0.21,
+  3.0.22, 3.0.23, 3.0.23.1 and 3.0.24.
   - 3.0.7 and older: the installer refuses. On 3.0.0, 3.0.4 and 3.0.6 a cast did
     not stop at the end of the video.
-  - 32-bit VLC and VLC 4: the installer refuses.
+  - VLC 4 and VLC for ARM computers: the installer refuses.
   - A 3.0 version newer than 3.0.24: it should work, but was not tried.
   VLC's own updates leave the file in place, going by how VLC's installer is
   written. If subtitles stop showing after an update, run the installer again.

@@ -1,12 +1,13 @@
-; Made by package.sh: makensis -DFILES=folder with the DLL and texts -DOUT=setup.exe installer.nsi
+; Made by package.sh: makensis -DVERSION=1.2 -DFILES=folder with 32-bit, 64-bit and the texts -DOUT=setup.exe installer.nsi
 Unicode true
-Target amd64-unicode
+Target x86-unicode ; runs on 32-bit and 64-bit Windows
 !include MUI2.nsh
 !include LogicLib.nsh
 !include FileFunc.nsh
+!include x64.nsh
 !define NAME "Chromecast subtitles plugin for VLC"
 !define DLL "plugins\stream_out\libcast_subtitles_plugin.dll"
-!define HOME "$PROGRAMFILES64\VLC Chromecast subtitles plugin"
+Var Home ; folder of the uninstaller and the texts
 !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\VLC-ChromecastSubtitlesPlugin"
 Name "${NAME}"
 OutFile "${OUT}"
@@ -15,14 +16,14 @@ SetCompressor /SOLID lzma
 ManifestDPIAware true
 ManifestSupportedOS all
 SpaceTexts none ; that line is used for the VLC that is in the folder
-VIProductVersion 1.1.0.0
+VIProductVersion ${VERSION}.0.0
 VIAddVersionKey ProductName "${NAME}"
 VIAddVersionKey CompanyName "Unofficial, not from VideoLAN"
 VIAddVersionKey FileDescription "Installer: ${NAME}"
-VIAddVersionKey FileVersion 1.1
+VIAddVersionKey FileVersion ${VERSION}
 VIAddVersionKey LegalCopyright "VideoLAN and VLC authors, GNU LGPL v2.1 or later"
 !define MUI_WELCOMEPAGE_TITLE "${NAME}"
-!define MUI_WELCOMEPAGE_TEXT "This adds one file to your VLC, so that the subtitles you select are drawn on videos sent to a Chromecast.$\r$\n$\r$\nVLC's own files are not changed. You can remove the plugin in Windows Settings, under Apps.$\r$\n$\r$\nIt is unofficial and not made by VideoLAN.$\r$\n$\r$\nClose VLC, then click Next."
+!define MUI_WELCOMEPAGE_TEXT "A plugin to make subtitles work when you cast a video in VLC.$\r$\n$\r$\nThis installer puts the plugin in VLC's folder. VLC's own files are not changed.$\r$\n$\r$\nClose VLC, then click Next."
 !insertmacro MUI_PAGE_WELCOME
 
 ; page where the VLC folder is chosen
@@ -45,7 +46,16 @@ Var PluginIn ; the VLC folder that the plugin was added to
 ; text of the window that Browse opens
 LangString ^DirBrowseText ${LANG_ENGLISH} "Choose the folder where VLC is:"
 
+; The 64-bit part of the registry, where there is one: asking for it on 32-bit
+; Windows can make reading and writing fail.
+!macro RegView64
+  ${If} ${RunningX64}
+    SetRegView 64
+  ${EndIf}
+!macroend
+
 ; Looks at the VLC in $INSTDIR. $0: what is wrong, or empty. $6: its version, or empty.
+; $7: 32 or 64, for the plugin that fits it.
 Function LookAtVlc
   StrCpy $0 ""
   StrCpy $6 ""
@@ -57,7 +67,7 @@ Function LookAtVlc
     StrCpy $0 "VLC is not in this folder. Choose the one that has vlc.exe and libvlccore.dll in it."
     Return
   ${EndIf}
-  ; 64-bit? (machine field of the PE header)
+  ; 32-bit or 64-bit (machine field of the PE header)
   FileOpen $1 "$INSTDIR\libvlccore.dll" r
   FileSeek $1 60
   FileReadByte $1 $2
@@ -69,8 +79,12 @@ Function LookAtVlc
   FileReadByte $1 $2
   FileReadByte $1 $3
   FileClose $1
-  ${If} "$2,$3" != "100,134"
-    StrCpy $0 "This is not the 64-bit VLC for Intel and AMD computers. The plugin only works with that one."
+  ${If} "$2,$3" == "100,134" ; 0x8664
+    StrCpy $7 64
+  ${ElseIf} "$2,$3" == "76,1" ; 0x014c
+    StrCpy $7 32
+  ${Else}
+    StrCpy $0 "This VLC is not for Intel and AMD computers. The plugin only works with VLC for those."
     Return
   ${EndIf}
   GetDLLVersion "$INSTDIR\libvlccore.dll" $1 $2
@@ -104,40 +118,43 @@ Function CheckVlc
 FunctionEnd
 
 ; Where the search for VLC looks, best first: folder number $R0 in $INSTDIR.
-; $R0 is set to "end" after the last one.
+; $R0 is set to "end" after the last one. A 64-bit VLC comes before a 32-bit one.
 Function Place
   StrCpy $INSTDIR ""
-  SetRegView 64
+  !insertmacro RegView64
   ${Select} $R0
     ${Case} 1 ; where this plugin was added before
       ReadRegStr $INSTDIR HKLM "${KEY}" "VlcDir"
-    ${Case} 2 ; written by VLC's installer
+    ${Case2} 2 3 ; written by VLC's installer
+      ${If} $R0 == 3
+        SetRegView 32
+      ${EndIf}
       ReadRegStr $INSTDIR HKLM "Software\VideoLAN\VLC" "InstallDir"
-    ${Case} 3
+    ${Case} 4
       ReadRegStr $R2 HKLM "Software\Microsoft\Windows\CurrentVersion\App Paths\vlc.exe" ""
       Call FolderOfProgram
-    ${Case} 4
+    ${Case} 5
       ReadRegStr $R2 HKCU "Software\Microsoft\Windows\CurrentVersion\App Paths\vlc.exe" ""
       Call FolderOfProgram
-    ${Case} 5
+    ${Case2} 6 7
+      ${If} $R0 == 7
+        SetRegView 32
+      ${EndIf}
       ReadRegStr $INSTDIR HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\VLC media player" "InstallLocation"
-    ${Case} 6 ; VLC that opens files, a portable one too
+    ${Case} 8 ; VLC that opens files, a portable one too
       ReadRegStr $R2 HKCR "Applications\vlc.exe\shell\Open\command" ""
       Call FolderOfProgram
-    ${Case} 7
+    ${Case} 9
       SearchPath $R2 "vlc.exe"
       Call FolderOfProgram
-    ${Case} 8
-      StrCpy $INSTDIR "$PROGRAMFILES64\VideoLAN\VLC"
-    ${Case} 9 ; 32-bit VLC: can't be used, but it explains what is wrong
-      SetRegView 32
-      ReadRegStr $INSTDIR HKLM "Software\VideoLAN\VLC" "InstallDir"
-      SetRegView 64
     ${Case} 10
+      StrCpy $INSTDIR "$PROGRAMFILES64\VideoLAN\VLC"
+    ${Case} 11
       StrCpy $INSTDIR "$PROGRAMFILES32\VideoLAN\VLC"
     ${Default}
       StrCpy $R0 "end"
   ${EndSelect}
+  !insertmacro RegView64
 FunctionEnd
 
 ; $INSTDIR: folder of the program in $R2, which is a path or a command line.
@@ -184,15 +201,25 @@ Function FindVlc
   ${Loop}
   StrCpy $INSTDIR $R1
   ${If} $R1 == ""
-    StrCpy $Found "VLC was not found on this computer.$\r$\n$\r$\nIf you have it, for example a portable copy, click Browse and choose its folder. Otherwise install the 64-bit VLC 3.0 first."
+    StrCpy $Found "VLC was not found on this computer.$\r$\n$\r$\nIf you have it, for example a portable copy, click Browse and choose its folder. Otherwise install VLC 3.0 first."
   ${Else}
     StrCpy $Found "A VLC was found on this computer, but the plugin does not work with it. The reason is below its folder.$\r$\n$\r$\nIf you have another VLC, click Browse and choose its folder."
   ${EndIf}
 FunctionEnd
 
-Function .onInit
+!macro Init
   SetShellVarContext all
-  SetRegView 64
+  !insertmacro RegView64
+  ${If} ${RunningX64}
+    StrCpy $Home "$PROGRAMFILES64"
+  ${Else}
+    StrCpy $Home "$PROGRAMFILES32"
+  ${EndIf}
+  StrCpy $Home "$Home\VLC Chromecast subtitles plugin"
+!macroend
+
+Function .onInit
+  !insertmacro Init
   ${If} $INSTDIR == "" ; not given with /D=
     Call FindVlc
   ${Else}
@@ -225,7 +252,7 @@ Function .onVerifyInstDir
   ${EndIf}
   Call LookAtVlc
   ${If} $0 == ""
-    StrCpy $0 "VLC $6 (64-bit) is in this folder. The plugin works with it."
+    StrCpy $0 "VLC $6 ($7-bit) is in this folder. The plugin works with it."
   ${EndIf}
   SendMessage $Status ${WM_SETTEXT} 0 "STR:$0"
 FunctionEnd
@@ -254,7 +281,11 @@ Section
   ${EndIf}
   ClearErrors
   SetOutPath "$INSTDIR\plugins\stream_out"
-  File "${FILES}\libcast_subtitles_plugin.dll"
+  ${If} $7 == 64
+    File "${FILES}\64-bit\libcast_subtitles_plugin.dll"
+  ${Else}
+    File "${FILES}\32-bit\libcast_subtitles_plugin.dll"
+  ${EndIf}
   ${If} ${Errors}
     SetErrorLevel 2
     Abort "The plugin could not be copied to the VLC folder."
@@ -268,27 +299,26 @@ Section
       MessageBox MB_ICONEXCLAMATION|MB_OK "The plugin was added, but its old copy is in use and was not removed. Close that VLC, then delete this file:$\r$\n$1\${DLL}" /SD IDOK
     ${EndIf}
   ${EndIf}
-  SetOutPath "${HOME}"
+  SetOutPath "$Home"
   File "${FILES}\README.txt"
   File "${FILES}\COPYING.txt"
   File "${FILES}\COPYING.LIB.txt"
   File "${FILES}\THIRD-PARTY.txt"
-  WriteUninstaller "${HOME}\uninstall.exe"
+  WriteUninstaller "$Home\uninstall.exe"
   WriteRegStr HKLM "${KEY}" DisplayName "${NAME}"
-  WriteRegStr HKLM "${KEY}" DisplayVersion "1.1"
-  WriteRegStr HKLM "${KEY}" Publisher "Unofficial, not from VideoLAN"
-  WriteRegStr HKLM "${KEY}" InstallLocation "${HOME}"
+  WriteRegStr HKLM "${KEY}" DisplayVersion "${VERSION}"
+  WriteRegStr HKLM "${KEY}" Publisher "36wish"
+  WriteRegStr HKLM "${KEY}" InstallLocation "$Home"
   WriteRegStr HKLM "${KEY}" VlcDir "$INSTDIR"
-  WriteRegStr HKLM "${KEY}" UninstallString '"${HOME}\uninstall.exe"'
-  WriteRegStr HKLM "${KEY}" QuietUninstallString '"${HOME}\uninstall.exe" /S'
+  WriteRegStr HKLM "${KEY}" UninstallString '"$Home\uninstall.exe"'
+  WriteRegStr HKLM "${KEY}" QuietUninstallString '"$Home\uninstall.exe" /S'
   WriteRegDWORD HKLM "${KEY}" EstimatedSize 1600
   WriteRegDWORD HKLM "${KEY}" NoModify 1
   WriteRegDWORD HKLM "${KEY}" NoRepair 1
 SectionEnd
 
 Function un.onInit
-  SetShellVarContext all
-  SetRegView 64
+  !insertmacro Init
   ReadRegStr $PluginIn HKLM "${KEY}" "VlcDir"
 FunctionEnd
 
@@ -305,11 +335,11 @@ Section Uninstall
     ${EndIf}
   ${EndIf}
   SetOutPath "$TEMP" ; so that Windows lets the folder go
-  Delete "${HOME}\README.txt"
-  Delete "${HOME}\COPYING.txt"
-  Delete "${HOME}\COPYING.LIB.txt"
-  Delete "${HOME}\THIRD-PARTY.txt"
-  Delete "${HOME}\uninstall.exe"
-  RMDir "${HOME}"
+  Delete "$Home\README.txt"
+  Delete "$Home\COPYING.txt"
+  Delete "$Home\COPYING.LIB.txt"
+  Delete "$Home\THIRD-PARTY.txt"
+  Delete "$Home\uninstall.exe"
+  RMDir "$Home"
   DeleteRegKey HKLM "${KEY}"
 SectionEnd
