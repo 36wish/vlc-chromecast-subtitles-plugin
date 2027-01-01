@@ -63,11 +63,6 @@ Good to know
   - Some DVD picture subtitles stay until the next line. VLC's own conversion
     did the same with the test file.
 
-How it was tested
-  With VideoLAN's own VLC files under Wine (a Windows emulator) on Linux, and a
-  program that stands in for the Chromecast. Not tested on real Windows or with a
-  real Chromecast.
-
 Source and licence
   The source is in the "source" folder of the zip, with a README.md that says how
   to build it. It is VLC 3.0.24 code with changes, listed in
