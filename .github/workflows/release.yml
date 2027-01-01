@@ -1,18 +1,21 @@
-name: hunt
-on: {push: {branches: [ci-hunt]}}
+name: snap
+on: {push: {branches: [ci-snap]}}
 permissions: {contents: read}
 jobs:
-  hunt:
+  snap:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: |
-          sudo apt-get -qq update; sudo apt-get -qq install -y ffmpeg python3-numpy fonts-dejavu-core vlc >/dev/null
-          sudo cp hunt/*.so /usr/lib/x86_64-linux-gnu/vlc/plugins/stream_out/
-          tests/native.sh hunt/play; n=0
-          ffprobe -v error -show_entries packet=stream_index,pts_time -of csv=p=0 tests/work/media/dvb.ts | awk -F, '$1==0{v=$2} $1==2{printf "%.2f ", v-$2}'
-          for i in 1 2 3 4 5 6 7 8 9 10; do
-            ONLY='(dvb|pausepgs)' tests/run.sh all native || true
-            grep -ah "ms late" tests/work/out/*/vlc | cut -d: -f2- | sort | uniq -c
-          done; true
+          sudo apt-get -qq update; sudo apt-get -qq install -y ffmpeg python3-numpy fonts-dejavu-core >/dev/null
+          mkdir -p out/linux-x86_64 out/linux-arm64; cp hunt/* out/linux-x86_64/; cp hunt/* out/linux-arm64/; ./deps.sh source; ./package.sh linux >/dev/null
+          sudo snap install vlc; echo "---- wrapper"; cat /snap/vlc/current/usr/bin/vlc-snap-wrapper.sh; echo; echo "---- launch"; grep -n "PLUGIN" -r /snap/vlc/current/snap/command-chain | head
+          tests/native.sh /bin/true
+          mkdir -p t; tar xzf out/release/*.gz -C t; bash t/*/install.sh
+          VLC_COMMAND="$HOME/.local/share/vlc-chromecast-subtitles-plugin/vlc" NAME=snap tests/run.sh quick app || true
+          grep -aiE "plugin|cast" tests/work/out/app-snap-srt/vlc | cut -c1-200 | head -40
+          echo "---- fedora"
+          sed -i 's/^chown -R "$OWNER"/rpm -qa | grep -i vlc; VLC_PLUGIN_PATH= su u -c "cd \/tmp\/w; CHECK=later NAME=stock tests\/run.sh quick app; cp -r tests\/work\/out\/*stock* \/out\/"\n&/' tests/linux.sh
+          tests/linux.sh quick fedora:latest || true; cat tests/work/log-fedora_latest | tail -40
+          for o in tests/work/out/*; do echo "LOG $o"; cat $o/log; grep -vE "set config|looking for|candidates" $o/vlc | cut -c1-200 | tail -60; done
