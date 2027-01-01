@@ -1,9 +1,23 @@
-/* play.exe PORT MEDIA [-- option...] [TIME COMMAND [ARGUMENT]]...
+/* play PORT MEDIA [-- option...] [TIME COMMAND [ARGUMENT]]...
  * Plays MEDIA on the Chromecast at 127.0.0.1:PORT with libvlc, until the end.
  * Options start with "-" and go to VLC. Commands run TIME seconds after the start:
  * seek SECONDS, sub TRACK, nosub, add SUBTITLE_FILE, pause, play, cast, uncast, stop.
  * With "local" as the first command at time 0, it starts without the Chromecast. */
-#include <windows.h>
+#ifdef _WIN32
+# include <windows.h>
+# define FILE_URL "file:///Z:"
+#else
+# include <time.h>
+# include <unistd.h>
+# define FILE_URL "file://"
+# define Sleep(ms) usleep((ms) * 1000)
+static unsigned GetTickCount(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return t.tv_sec * 1000 + t.tv_nsec / 1000000;
+}
+#endif
 #include <vlc_common.h>
 #include <vlc_renderer_discovery.h>
 #include <vlc/vlc.h>
@@ -37,7 +51,7 @@ int main(int argc, char **argv)
         libvlc_media_player_set_renderer(player, chromecast);
     libvlc_media_player_play(player);
 
-    DWORD start = GetTickCount();
+    unsigned start = GetTickCount();
     for (;;)
     {
         double now = (GetTickCount() - start) / 1000.;
@@ -63,7 +77,7 @@ int main(int argc, char **argv)
             else if (!strcmp(command, "add"))
             {
                 char file[400];
-                snprintf(file, sizeof file, "file:///Z:%s", arg);
+                snprintf(file, sizeof file, FILE_URL "%s", arg);
                 libvlc_media_player_add_slave(player, libvlc_media_slave_type_subtitle, file, true), used = 3;
             }
             else if (!strcmp(command, "pause") || !strcmp(command, "play"))
