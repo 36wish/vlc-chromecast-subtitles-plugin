@@ -1,6 +1,6 @@
 # Builds the plugin for Windows, Linux and Mac, tests it, and publishes it as a release.
-# It runs for a version tag, like v1.3, and that is the only time it publishes. Run it by hand
-# (Actions > Release > Run workflow) to build and test without publishing.
+# Run it by hand: Actions > Release > Run workflow. It publishes when "Publish it as a release"
+# is ticked, and otherwise only builds and tests. A version tag, like v1.3, publishes too.
 # It doesn't run for each push, because minutes on a Mac cost ten times as much as on Linux.
 name: Release
 on:
@@ -8,6 +8,11 @@ on:
     tags: ['v*']
     branches: ['ci-*'] # to try changes to this file
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish it as a release
+        type: boolean
+        default: false
 permissions:
   contents: read
 
@@ -21,6 +26,13 @@ jobs:
       - name: The tag has to be the version in versions.sh
         if: github.ref_type == 'tag'
         run: . ./versions.sh; [ "$GITHUB_REF_NAME" = "v$PLUGIN_VERSION" ] || { echo "the tag is $GITHUB_REF_NAME, versions.sh has $PLUGIN_VERSION"; exit 1; }
+      - name: This version can't be published already
+        if: inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          . ./versions.sh
+          if gh release view "v$PLUGIN_VERSION" >/dev/null 2>&1; then echo "v$PLUGIN_VERSION is already published: change PLUGIN_VERSION in versions.sh"; exit 1; fi
       - name: Install what the build needs
         run: |
           sudo apt-get -qq update
@@ -117,7 +129,7 @@ jobs:
 
   release:
     name: Publish
-    if: github.ref_type == 'tag'
+    if: github.ref_type == 'tag' || inputs.publish
     needs: [build, mac, test-windows, test-linux, test-linux-arm]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -138,10 +150,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" out/release/* --verify-tag --title "Version ${GITHUB_REF_NAME#v}" --notes-file RELEASE-NOTES.md
+          . ./versions.sh; tag=v$PLUGIN_VERSION
+          if gh release view "$tag" >/dev/null 2>&1; then # made by hand on the Releases page, with the tag
+            gh release upload "$tag" out/release/* --clobber
+            gh release edit "$tag" --title "Version $PLUGIN_VERSION" --notes-file RELEASE-NOTES.md
+          else
+            gh release create "$tag" out/release/* --target "$GITHUB_SHA" --title "Version $PLUGIN_VERSION" --notes-file RELEASE-NOTES.md
+          fi
       - name: The files on the release have to be the ones made here
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          mkdir check; gh release download "$GITHUB_REF_NAME" --dir check
+          . ./versions.sh; mkdir check; gh release download "v$PLUGIN_VERSION" --dir check
           diff -r out/release check && cd check && sha256sum -c SHA256SUMS.txt
