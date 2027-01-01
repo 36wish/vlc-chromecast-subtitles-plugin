@@ -170,6 +170,7 @@ Each of these cost time once.
 - **Wine crashes with some environment variables set**, so the scripts start it with an empty environment.
 - **The installer and 32-bit Windows.** `SetRegView 64` made writing to the registry fail there, so the uninstall entry was missing. Use the `RegView64` macro.
 - **Quotes disappear in `$INSTDIR`.** NSIS takes them out, so read paths from the registry into another variable first.
+- **GitHub's computers have little disk space**, and a test that fills it freezes until its time limit, with no log. `tests/run.sh` deletes the videos of passed tests there, and the installer test has a computer of its own.
 
 **On Linux**
 
@@ -200,4 +201,3 @@ It would be a new port:
 Yes, on 1 January 2027, with releases that were already out. The plugin was taken back from 3.0.24 to 3.0.20, built, and tried with VLC 3.0.20. Then steps 2 to 4 took it from 3.0.20 to 3.0.24. Eight files merged by themselves. `cast.cpp` had one conflict, in the module descriptor, from the new option `device-name`. The result was the same code as the plugin that was written for 3.0.24, and it passed the tests.
 
 Going back needed one change by hand, because 3.0.20 doesn't have `VLC_TICK_FROM_SEC`. Not tried: a release newer than 3.0.24, a change of protobuf version, and anything for VLC 4.
-- **GitHub's computers have little disk space**, and a test that fills it freezes until its time limit, with no log. `tests/run.sh` deletes the videos of passed tests there, and the installer test has a computer of its own.
