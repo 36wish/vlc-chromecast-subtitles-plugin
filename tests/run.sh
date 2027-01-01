@@ -26,7 +26,8 @@ play() { # SLOT ARCH VERSION ARGUMENT...
 }
 test_one() { # like cast(), and once more if it fails, since these tests depend on timing
     cast "$@"; [ "$CHECK" = later ] && return
-    local line; line=$(check "$T/work/out/$5-$4-$3") || { echo "once more, $line"; cast "$@"; line=$(check "$T/work/out/$5-$4-$3"); }
+    local line; line=$(check "$T/work/out/$5-$4-$3") || { echo "once more, $line"
+        rm -rf "out/$5-$4-$3.first"; mv "out/$5-$4-$3" "out/$5-$4-$3.first"; cast "$@"; line=$(check "$T/work/out/$5-$4-$3"); }
     echo "$line"
 }
 cast() { # SLOT PORT NAME ARCH VERSION VIDEO TRACK SPEED REFUSE [option or command]...

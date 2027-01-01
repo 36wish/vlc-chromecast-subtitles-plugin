@@ -67,7 +67,7 @@ jobs:
       - name: Install what the tests need
         run: |
           sudo dpkg --add-architecture i386; sudo apt-get -qq update
-          sudo apt-get -qq install -y wine wine32:i386 ffmpeg python3-numpy fonts-dejavu-core nsis g++-mingw-w64-x86-64 g++-mingw-w64-i686 flex bison gettext pkg-config >/dev/null
+          sudo apt-get -qq install -y wine wine64 wine32:i386 ffmpeg python3-numpy fonts-dejavu-core nsis g++-mingw-w64-x86-64 g++-mingw-w64-i686 flex bison gettext pkg-config >/dev/null
       - name: Test
         run: |
           ./deps.sh windows
