@@ -146,7 +146,19 @@ void transcode_spu_close( sout_stream_t *p_stream, sout_stream_id_sys_t *id)
 
     if( p_sys->p_spu )
     {
-        spu_Destroy( p_sys->p_spu );
+        /* Set when the subtitle track is opened again because of a pause: some
+         * of the pictures before it can still be in the video decoder */
+        const vlc_tick_t i_switch = var_InheritInteger( p_stream, "sout-spu-switch" );
+        if( p_sys->p_spu_old )
+            spu_Destroy( p_sys->p_spu_old );
+        p_sys->p_spu_old = NULL;
+        if( i_switch > VLC_TICK_INVALID )
+        {
+            p_sys->p_spu_old = p_sys->p_spu;
+            p_sys->i_spu_switch = i_switch;
+        }
+        else
+            spu_Destroy( p_sys->p_spu );
         p_sys->p_spu = NULL;
     }
 }

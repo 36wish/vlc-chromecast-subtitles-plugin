@@ -54,6 +54,7 @@ enum cc_input_event
     CC_INPUT_EVENT_EOF,
     CC_INPUT_EVENT_RETRY,
     CC_INPUT_EVENT_SPU,
+    CC_INPUT_EVENT_RESUME,
 };
 
 union cc_input_arg
@@ -65,6 +66,8 @@ union cc_input_arg
         bool selected;
         input_thread_t *p_input;
     } spu;
+    /* CC_INPUT_EVENT_RESUME: how long the input was paused */
+    vlc_tick_t pause_length;
 };
 
 typedef void (*on_input_event_itf)( void *data, enum cc_input_event, union cc_input_arg );
