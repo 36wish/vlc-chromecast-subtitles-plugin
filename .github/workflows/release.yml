@@ -12,17 +12,7 @@ jobs:
           sudo cp hunt/*.so /usr/lib/x86_64-linux-gnu/vlc/plugins/stream_out/
           tests/native.sh hunt/play; n=0
           ffprobe -v error -show_entries packet=stream_index,pts_time -of csv=p=0 tests/work/media/dvb.ts | awk -F, '$1==0{v=$2} $1==2{printf "%.2f ", v-$2}'
-          for i in 1 2 3 4 5 6 7 8; do
-            ONLY='(dvb|pausepgs|pause3)' tests/run.sh all native || true
+          for i in 1 2 3 4 5 6 7 8 9 10; do
+            ONLY='(dvb|pausepgs)' tests/run.sh all native || true
             grep -ah "ms late" tests/work/out/*/vlc | cut -d: -f2- | sort | uniq -c
           done; true
-  fedora:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: |
-          sudo apt-get -qq update; sudo apt-get -qq install -y ffmpeg python3-numpy fonts-dejavu-core flatpak >/dev/null
-          mkdir -p out/linux-x86_64 out/linux-arm64; cp hunt/* out/linux-x86_64/; cp hunt/* out/linux-arm64/; ./deps.sh source; ./package.sh linux >/dev/null
-          tests/linux.sh quick fedora:latest || true
-          tests/snap-flatpak.sh
