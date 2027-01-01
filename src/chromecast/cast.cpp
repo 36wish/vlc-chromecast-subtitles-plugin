@@ -1785,7 +1785,7 @@ void sout_stream_sys_t::letSpuPass( sout_stream_t *p_stream,
         return;
     let_pass_ts = i_ts;
     vlc_mutex_unlock( &p_stream->p_sout->lock );
-    msleep( CLOCK_FREQ / 1000 );
+    mwait( mdate() + CLOCK_FREQ / 1000 );
     vlc_mutex_lock( &p_stream->p_sout->lock );
 }
 
